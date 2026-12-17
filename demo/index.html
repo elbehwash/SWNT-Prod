@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swntq demo</title>
+<meta name="claude:search" content="A clickable demo of the Swntq payment platform: a merchant point-of-sale screen and a customer phone side by side. Charge a sale by QR code, approval request or payment link, pay it from a simulated Egypt Post account with a PIN, then refund it, run payouts and reconcile in the back office. Dark black, orange and silver design like a fintech product walkthrough or sandbox.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&family=Inter:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0d0d0d;--panel:#1a1a1a;--panel2:#232323;--line:#333;--ink:#f2f2f2;--mute:#a6a6a6;--or:#F47821;--or2:#ff9a4d;--ok:#3ccf7d;--bad:#ff5b4f;--wait:#f5c24b;--silver:linear-gradient(135deg,#e6e6e6,#9a9a9a 45%,#d9d9d9 60%,#8c8c8c)}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Exo 2",Inter,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(30px,4.4vw,48px);font-weight:800}
+h2{font-size:clamp(24px,3vw,34px);font-weight:700}
+h3{font-size:18px;font-weight:700}
+p{margin:0}
+a{color:var(--or2)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;background:var(--panel2);color:var(--ink);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+button.pri{background:var(--or);color:#111}
+button.pri:hover{background:var(--or2)}
+button:disabled{opacity:.4;cursor:not-allowed}
+input,select{min-height:44px;font-size:16px;background:#0f0f0f;border:1px solid var(--line);border-radius:10px;padding:0 12px;width:100%}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.band{padding:clamp(24px,4vw,56px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+/* header */
+header{background:#000;border-bottom:1px solid #222}
+header .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:center}
+header img{width:clamp(150px,22vw,250px);height:auto;display:block}
+header p{color:var(--mute);margin-top:8px;max-width:62ch}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.steps span{font-size:13px;padding:6px 12px;border-radius:99px;background:#1b1b1b;border:1px solid #2c2c2c;color:var(--mute)}
+.steps span.on{background:var(--or);color:#111;border-color:var(--or);font-weight:600}
+.steps span.done{color:var(--ink);border-color:#555}
+@media(max-width:640px){header .wrap{grid-template-columns:1fr}}
+/* stage */
+.stage{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr) minmax(0,1fr);gap:clamp(16px,2.4vw,32px);align-items:start}
+@media(max-width:1100px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.feedcol{grid-column:1/-1}}
+@media(max-width:720px){.stage{grid-template-columns:minmax(0,1fr)}}
+.cap{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+.cap b{font-family:"Exo 2";font-size:20px}
+/* POS device */
+.pos{background:var(--silver);border-radius:26px;padding:12px;box-shadow:0 20px 40px #0008}
+.pos .scr{background:#111;border-radius:16px;padding:16px;min-height:520px;display:flex;flex-direction:column;gap:12px}
+.pos .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.amt{font-family:"Exo 2";font-size:clamp(38px,5vw,52px);font-weight:800;text-align:end;letter-spacing:-.01em}
+.amt small{font-size:18px;color:var(--mute);font-weight:500;margin-inline-end:6px}
+.items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.items button{font-weight:500;font-size:14px;line-height:1.2;padding:6px}
+.items button span{display:block;color:var(--mute);font-size:13px}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.keys button{font-size:20px;background:#1d1d1d}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0b0b0b;border-radius:12px;padding:4px;gap:4px}
+.seg button{background:transparent;min-height:40px;font-size:14px}
+.seg button.on{background:var(--panel2);color:var(--or2)}
+.quote{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px;background:#0b0b0b;border-radius:12px;padding:10px 12px}
+.quote b{font-weight:600}
+.qrbox{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;background:#0b0b0b;border-radius:12px;padding:12px}
+#qr{background:#fff;padding:8px;border-radius:8px;width:136px;height:136px}
+#qr img,#qr canvas{width:120px!important;height:120px!important}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:99px;padding:4px 10px;background:#262626}
+.pill.ok{background:#11331f;color:var(--ok)}.pill.bad{background:#3a1512;color:var(--bad)}.pill.wait{background:#3a2e10;color:var(--wait)}
+/* phone */
+.phone{width:min(100%,360px);margin-inline:auto;background:#050505;border-radius:44px;padding:12px;border:2px solid #555;box-shadow:inset 0 0 0 2px #222,0 20px 40px #0008;position:relative}
+.phone:before{content:"";position:absolute;top:18px;left:50%;width:90px;height:22px;margin-left:-45px;background:#000;border-radius:12px;z-index:2}
+.ps{background:#141414;border-radius:34px;min-height:640px;padding:48px 16px 18px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.ps[dir=rtl]{font-family:Cairo,Inter,sans-serif}
+.ps .bar{display:flex;justify-content:space-between;align-items:center}
+.ps .brand{font-family:"Exo 2";font-weight:800;font-size:20px}
+.ps .brand i{color:var(--or);font-style:normal}
+.lang{min-height:36px;padding:0 12px;font-size:13px;border-radius:99px}
+.card{background:linear-gradient(135deg,#2a2a2a,#161616);border:1px solid #333;border-radius:16px;padding:14px}
+.card.acc{border-color:#4a4a4a}
+.card.acc.def{border-color:var(--or)}
+.card.off{opacity:.55}
+.big{font-family:"Exo 2";font-size:30px;font-weight:800}
+.sms{background:#203a2a;color:#cfe;border-radius:14px;padding:10px 12px;font-size:14px}
+.pinrow{display:flex;justify-content:center;gap:10px;margin:6px 0}
+.pinrow i{width:14px;height:14px;border-radius:50%;border:2px solid #777}
+.pinrow i.f{background:var(--or);border-color:var(--or)}
+.pinpad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pinpad button{font-size:22px;background:#1f1f1f;min-height:50px}
+.rcpt{background:#f4f4f4;color:#111;border-radius:14px;padding:14px;font-size:14px}
+.rcpt .r{display:flex;justify-content:space-between;gap:8px}
+.rcpt hr{border:0;border-top:1px dashed #aaa;margin:8px 0}
+.check{width:64px;height:64px;border-radius:50%;background:var(--ok);display:grid;place-items:center;margin:4px auto}
+.check svg{width:34px;height:34px}
+/* feed */
+.feed{background:var(--panel);border-radius:18px;padding:14px;max-height:720px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.ev{border-inline-start:3px solid #444;padding:4px 0 4px 10px;font-size:14px}
+.ev.post{border-color:var(--or)}.ev.led{border-color:#9a9a9a}.ev.ok{border-color:var(--ok)}.ev.bad{border-color:var(--bad)}.ev.wait{border-color:var(--wait)}
+.ev code{display:block;font:12.5px/1.45 ui-monospace,Menlo,monospace;color:#cfcfcf;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:3px}
+.ev .t{color:var(--mute);font-size:13px}
+/* toggles */
+.sim{background:var(--panel);border-radius:18px;padding:14px;margin-top:14px}
+.sim .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.sim .opts button{font-size:14px;font-weight:500;text-align:start;line-height:1.25;padding:8px 10px}
+.sim .opts button.on{outline:2px solid var(--or);background:#2a1c10}
+/* back office */
+.office{background:#151515;border-top:1px solid #262626}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0}
+.tabs button.on{background:var(--or);color:#111}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,2.4vw,32px)}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.bars{display:flex;flex-direction:column;gap:10px}
+.bars .b{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr) auto;gap:10px;align-items:center;font-size:14px}
+.bars .track{height:12px;background:#262626;border-radius:6px;overflow:hidden}
+.bars .fill{height:100%;background:var(--or);border-radius:6px}
+.bars .fill.neg{background:var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--panel);border-radius:14px;padding:14px}
+.kpi b{display:block;font-family:"Exo 2";font-size:28px;font-weight:800}
+.kpi.hl b{color:var(--or)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid #2a2a2a;vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:13px}
+td.n{text-align:end;font-variant-numeric:tabular-nums}
+.entry{background:var(--panel);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:14px}
+.entry .l{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:6px;font-variant-numeric:tabular-nums}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+@media(max-width:520px){.form{grid-template-columns:minmax(0,1fr)}}
+.note{background:#2a1c10;border:1px solid #5a3a1a;border-radius:12px;padding:10px 12px;font-size:14px}
+pre{background:#0a0a0a;border:1px solid #2a2a2a;border-radius:12px;padding:14px;overflow-x:auto;font:13.5px/1.6 ui-monospace,Menlo,monospace;margin:10px 0 0}
+footer{padding:20px max(4vw,16px);color:var(--mute);font-size:13px;border-top:1px solid #222}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.pop{animation:pop .25s ease-out}@keyframes pop{from{transform:scale(.96);opacity:.4}to{transform:none;opacity:1}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <img src="logo.png" alt="SWNTQ Technology Solutions">
+    <div>
+      <h1>Take a payment from an Egypt Post account</h1>
+      <p>Sell on the shop's terminal, pay on the customer's phone, then check the books. Fees and ledger entries come from the same code as the real platform. Egypt Post is simulated: no real accounts or money.</p>
+      <div class="steps" id="steps"></div>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap stage">
+    <section>
+      <div class="cap"><b>Shop terminal</b><span class="mute small" id="mname"></span></div>
+      <div class="pos"><div class="scr" id="pos"></div></div>
+    </section>
+    <section>
+      <div class="cap"><b>Customer's phone</b><span class="mute small">Swntq app</span></div>
+      <div class="phone"><div class="ps" id="phone"></div></div>
+      <div class="sim">
+        <h3>Test what can go wrong</h3>
+        <p class="small mute">Pick how simulated Egypt Post answers the next payment.</p>
+        <div class="opts" id="scen"></div>
+      </div>
+    </section>
+    <section class="feedcol">
+      <div class="cap"><b>Behind the scenes</b><button id="clear" class="small" style="min-height:36px">Clear</button></div>
+      <div class="feed" id="feed"></div>
+    </section>
+  </div>
+</main>
+
+<section class="band office">
+  <div class="wrap">
+    <h2>Back office</h2>
+    <p class="mute" style="margin-top:6px">What Swntq's finance team sees: the ledger, end-of-day payouts and reconciliation with Egypt Post, and fee settings.</p>
+    <div class="tabs" id="tabs"></div>
+    <div id="office"></div>
+  </div>
+</section>
+
+<section class="band" style="background:#000">
+  <div class="wrap grid2">
+    <div>
+      <h2>Run the real system</h2>
+      <p class="mute" style="margin-top:8px">For your developer. This starts the actual services from the pull request on one computer, with PostgreSQL and the Egypt Post simulator, using Docker.</p>
+      <p style="margin-top:12px">Then follow <a href="https://github.com/elbehwash/SWNT-Prod/blob/claude/project-thread-ecud1r/docs/api-walkthrough.md">the API walkthrough</a> to create a merchant, sign a customer in and pay. The code is in <a href="https://github.com/elbehwash/SWNT-Prod/pull/1">pull request 1</a>.</p>
+    </div>
+    <div>
+      <div class="row" style="justify-content:space-between"><span class="mute small">Terminal</span><button id="copy" class="small" style="min-height:36px">Copy</button></div>
+      <pre id="cmds">git clone https://github.com/elbehwash/SWNT-Prod.git
+cd SWNT-Prod
+git checkout claude/project-thread-ecud1r
+docker compose up --build
+# in a second terminal, check it is up:
+curl http://localhost:8080/readyz
+
+# without Docker (Node 22, pnpm 10, PostgreSQL 16):
+pnpm install && pnpm build
+TEST_DATABASE_URL=postgres://user:pass@localhost:5432/postgres pnpm test</pre>
+    </div>
+  </div>
+</section>
+<footer>Sample shop, customer, national ID and phone number are invented for this demo. Swntq 0.1 demo.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="engine.js"></script>
+<script>
+{
+const S = window.Swntq;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const egp = (p) => S.toDecimalString(p);
+const uuid = () => crypto.randomUUID();
+const digits = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b % 10).join('').replace(/^0/, '1');
+const MERCHANTS = {
+  cafe: { id: '6f1c2a54-3b1e-4a7c-9d2e-1a0b5c7d9e01', name: 'Cairo Coffee', ar: 'قهوة القاهرة', items: [['Latte', 6500], ['Croissant', 4500], ['Beans 250 g', 38000]] },
+  pharmacy: { id: '6f1c2a54-3b1e-4a7c-9d2e-1a0b5c7d9e02', name: 'Nile Pharmacy', ar: 'صيدلية النيل', items: [['Vitamins', 18500], ['Antibiotic', 9250], ['Baby formula', 61000]] },
+  restaurant: { id: '6f1c2a54-3b1e-4a7c-9d2e-1a0b5c7d9e03', name: 'Koshary House', ar: 'بيت الكشري', items: [['Koshary', 5500], ['Family meal', 42000], ['Juice', 3000]] },
+  clothing: { id: '6f1c2a54-3b1e-4a7c-9d2e-1a0b5c7d9e04', name: 'Delta Wear', ar: 'دلتا للملابس', items: [['T-shirt', 35000], ['Jeans', 89000], ['Jacket', 150000]] },
+};
+const SCEN = [
+  ['ok', 'Normal', 'Post approves'],
+  ['funds', 'Not enough money', 'Post rejects, status 51'],
+  ['late', 'Post times out', 'Post takes the money but replies late'],
+  ['down', 'Post is down', 'Cannot reach Post'],
+];
+const T = {
+  en: { hi: 'Welcome', phone: 'Mobile number', send: 'Send code', code: 'Code from SMS', verify: 'Verify', nid: 'National ID', name: 'Full name', link: 'Link my Egypt Post accounts', pin: 'Create a 6-digit PIN', accounts: 'My Egypt Post accounts', current: 'Current', savings: 'Savings', notEl: 'Cannot pay with this account', scan: 'Scan QR to pay', nothing: 'Nothing to pay right now. Charge a sale on the shop terminal.', approve: 'Payment request', pay: 'Pay', total: 'You pay', amount: 'Amount', postfee: 'Egypt Post fee', from: 'From', enterPin: 'Enter your PIN', paid: 'Paid', receipt: 'Receipt', ref: 'Post reference', done: 'Done', failed: 'Payment failed', pending: 'Confirming with Egypt Post', pendingTx: "We'll notify you once Egypt Post confirms. You won't be charged twice.", unavailable: 'Swntq payments are temporarily unavailable, please use another method', funds: 'Insufficient balance in the Egypt Post account', wrongPin: 'Wrong PIN', openLink: 'Open payment link', balance: 'Available', refunded: 'Refunded', sms: 'SMS from Swntq: your code is' },
+  ar: { hi: 'أهلاً بك', phone: 'رقم الموبايل', send: 'إرسال الرمز', code: 'الرمز المرسل', verify: 'تأكيد', nid: 'الرقم القومي', name: 'الاسم بالكامل', link: 'ربط حساباتي في البريد المصري', pin: 'أنشئ رقمًا سريًا من 6 أرقام', accounts: 'حساباتي في البريد المصري', current: 'جاري', savings: 'توفير', notEl: 'لا يمكن الدفع من هذا الحساب', scan: 'امسح رمز QR للدفع', nothing: 'لا توجد مدفوعات الآن. ابدأ عملية بيع من جهاز المتجر.', approve: 'طلب دفع', pay: 'ادفع', total: 'المبلغ المطلوب', amount: 'المبلغ', postfee: 'رسوم البريد المصري', from: 'من حساب', enterPin: 'أدخل الرقم السري', paid: 'تم الدفع', receipt: 'إيصال', ref: 'مرجع البريد', done: 'تم', failed: 'فشل الدفع', pending: 'جارٍ التأكيد مع البريد المصري', pendingTx: 'سنبلغك فور تأكيد البريد المصري. لن يتم الخصم مرتين.', unavailable: 'مدفوعات سونتك غير متاحة مؤقتًا، يرجى استخدام وسيلة أخرى', funds: 'الرصيد غير كافٍ في حساب البريد', wrongPin: 'الرقم السري غير صحيح', openLink: 'افتح رابط الدفع', balance: 'الرصيد المتاح', refunded: 'تم الاسترداد', sms: 'رسالة من سونتك: الرمز هو' },
+};
+
+// ------------------------------------------------------------------ state
+const fresh = () => ({
+  cat: 'cafe', amount: 0, method: 'qr', lang: 'en', scen: 'ok', tab: 'ledger',
+  ph: { step: 'phone', phone: '010 5555 0123', code: '', sent: '', nid: '29001011234567', name: 'Mona Adel', pin: '', pinEntry: '', err: '' },
+  customer: null, // { regId, accounts:[{num,type,kind,balance,eligible}] , pin, def }
+  payments: [], // intents
+  active: null, // payment id the phone is looking at
+  postTrx: {}, statement: [],
+  journal: [], balances: {},
+  rules: [{ ...S.SUGGESTED_DEFAULT_RULE, id: 'default', version: 1, validFrom: '2026-01-01T00:00:00Z', status: 'approved', by: 'seed', ok: 'seed review' }],
+  draft: { rate: 1, payer: 'merchant', post: 'own', vat: 14 },
+  payouts: [], recon: null, feed: [],
+});
+let st;
+
+const hot = window.claude?.hot;
+function save() { hot?.snapshot?.(() => st); }
+
+// ------------------------------------------------------------------ engine: fees & ledger (real code)
+const ruleObjs = () => st.rules.filter((r) => r.status === 'approved').map((r) => ({ ...r, validFrom: new Date(r.validFrom), validTo: r.validTo ? new Date(r.validTo) : null }));
+function quote(amount, method = st.method) {
+  if (!amount) return null;
+  try {
+    return S.quote(ruleObjs(), { amount, method, merchantId: MERCHANTS[st.cat].id, merchantCategory: st.cat, at: new Date() });
+  } catch (e) { return { error: e.message }; }
+}
+function post(kind, lines, extra = {}) {
+  let d = 0, c = 0;
+  for (const l of lines) l.direction === 'debit' ? (d += l.amount) : (c += l.amount);
+  if (d !== c) throw new Error('unbalanced entry');
+  const e = { id: uuid(), kind, lines, at: new Date().toISOString(), ...extra };
+  st.journal.push(e);
+  for (const l of lines) {
+    const b = (st.balances[l.account] ||= { d: 0, c: 0 });
+    l.direction === 'debit' ? (b.d += l.amount) : (b.c += l.amount);
+  }
+  log('led', `Ledger entry: ${kind}`, lines.map((l) => `${l.direction === 'debit' ? 'Dr' : 'Cr'} ${label(l.account).padEnd(24)} ${egp(l.amount).padStart(10)}`).join('\n'));
+  return e;
+}
+const label = (a) => a.startsWith('merchant_payable:') ? `Owed to ${Object.values(MERCHANTS).find((m) => a.endsWith(m.id))?.name ?? 'merchant'}` : ({ transit: 'Transit account at Post', swntq_fee_revenue: 'Swntq fee revenue', post_fee_payable: 'Egypt Post fee', vat_payable: 'VAT payable', swntq_bank: 'Swntq bank', suspense: 'Suspense' })[a] ?? a;
+const typeOf = (a) => (S.accountSpec(a)?.type ?? 'liability');
+const bal = (a) => { const b = st.balances[a] || { d: 0, c: 0 }; return typeOf(a) === 'asset' || typeOf(a) === 'expense' ? b.d - b.c : b.c - b.d; };
+
+// ------------------------------------------------------------------ simulated Egypt Post
+function postCall(op, fields) {
+  log('post', `Swntq → Egypt Post · ${op}`, Object.entries(fields).map(([k, v]) => `<${k}>${v}</${k}>`).join('\n'));
+}
+function postReply(fields, kind = 'post') {
+  log(kind, 'Egypt Post → Swntq', Object.entries(fields).map(([k, v]) => `<${k}>${v}</${k}>`).join('\n'));
+}
+function simExecute(p, acct) {
+  const msgId = uuid();
+  postCall('payment/execute', { MsgId: msgId.slice(0, 8) + '…', TrxId: p.id.slice(0, 8) + '…', RegID: '••••' + st.customer.regId.slice(-4), AcctNum: '••••' + acct.num.slice(-4), TrnsCode: 'C', OperationCode: 'P', Amt: egp(p.f.customerPays), BenficaryFees: egp(p.f.postFee), CompanyFees: egp(p.f.swntqFeeGross + p.f.vat) });
+  const s = st.scen;
+  if (s === 'down') { log('bad', 'Connection refused: nothing was sent to Egypt Post', ''); return { kind: 'down' }; }
+  if (s === 'funds' || acct.balance < p.f.customerPays) { postReply({ Status: 51, Cause: 'Insufficient balance' }, 'bad'); return { kind: 'rejected', status: 51 }; }
+  acct.balance -= p.f.customerPays;
+  const ref = digits(19);
+  st.postTrx[p.id] = { ref, acct: acct.num, amount: p.f.customerPays, fee: p.f.postFee, state: 'D' };
+  st.statement.push({ trxId: p.id, refNum: ref, direction: 'credit', amount: p.f.customerPays - p.f.postFee });
+  if (s === 'late') { log('wait', 'No reply within 10 seconds: outcome unknown', 'Swntq will not send this payment again. It will ask Egypt Post for the status.'); return { kind: 'unknown' }; }
+  postReply({ Status: 0, RefNum: ref, Cause: 'Done successfully' }, 'ok');
+  return { kind: 'ok', ref };
+}
+
+// ------------------------------------------------------------------ payments
+function createPayment() {
+  const f = quote(st.amount);
+  if (!f || f.error) return;
+  const m = MERCHANTS[st.cat];
+  const p = { id: uuid(), merchant: st.cat, mname: m.name, mar: m.ar, method: st.method, amount: st.amount, f, status: 'awaiting', created: new Date().toISOString(), link: st.method === 'link' ? `https://pay.swntq.com/l/${btoa(String(Math.random())).slice(3, 15)}` : null };
+  st.payments.unshift(p);
+  st.active = p.id;
+  log('', `Payment created · ${p.method === 'qr' ? 'QR code' : p.method === 'link' ? 'payment link' : 'approval request'} · EGP ${egp(p.amount)}`, `Fee rule ${f.ruleId} v${f.ruleVersion}: customer pays ${egp(f.customerPays)}, shop gets ${egp(f.merchantReceives)}`);
+  st.amount = 0;
+  render();
+}
+const cur = () => st.payments.find((p) => p.id === st.active);
+
+function confirmPay() {
+  const p = cur();
+  if (!p || p.status !== 'awaiting') return;
+  if (st.ph.pinEntry !== st.customer.pin) { st.ph.err = T[st.lang].wrongPin; st.ph.pinEntry = ''; return render(); }
+  const acct = st.customer.accounts.find((a) => a.num === st.customer.def);
+  p.status = 'processing';
+  const r = simExecute(p, acct);
+  if (r.kind === 'ok') capture(p, r.ref);
+  else if (r.kind === 'unknown') { p.status = 'unknown'; }
+  else { p.status = 'failed'; p.reason = r.kind === 'down' ? 'unavailable' : 'funds'; }
+  st.ph.pinEntry = ''; st.ph.err = '';
+  render();
+}
+function capture(p, ref) {
+  p.status = 'succeeded'; p.ref = ref; p.done = new Date().toISOString();
+  p.entry = post('payment.captured', S.capturedPaymentLines(MERCHANTS[p.merchant].id, p.f, { postFeeDeductedAtSource: true }), { trxId: p.id, ref });
+}
+function resolveUnknown() {
+  for (const p of st.payments.filter((x) => x.status === 'unknown')) {
+    postCall('payment/status (proposed)', { TrxId: p.id.slice(0, 8) + '…' });
+    const t = st.postTrx[p.id];
+    postReply({ TrxState: t ? 'D' : 'N', RefNum: t?.ref ?? '' }, t ? 'ok' : 'bad');
+    if (t) capture(p, t.ref); else { p.status = 'failed'; p.reason = 'funds'; }
+  }
+  render();
+}
+function refund(p) {
+  if (p.status !== 'succeeded' || p.paidOut) return;
+  postCall('payment/reverse', { RegID: '••••' + st.customer.regId.slice(-4), OrgTransID: p.id.slice(0, 8) + '…' });
+  postReply({ Status: 0, Cause: 'Done successfully' }, 'ok');
+  const t = st.postTrx[p.id];
+  t.state = 'R';
+  st.customer.accounts.find((a) => a.num === t.acct).balance += t.amount;
+  st.statement.push({ trxId: p.id, refNum: digits(19), direction: 'debit', amount: t.amount - t.fee });
+  const mirror = p.entry.lines.map((l) => ({ ...l, direction: l.direction === 'debit' ? 'credit' : 'debit' }));
+  post('payment.reversed', mirror, { trxId: p.id, reverses: p.entry.id });
+  p.status = 'refunded';
+  render();
+}
+function endOfDay() {
+  // payouts: one credit per merchant
+  const by = {};
+  for (const p of st.payments.filter((x) => x.status === 'succeeded' && !x.paidOut)) (by[p.merchant] ||= []).push(p);
+  const out = [];
+  for (const [cat, ps] of Object.entries(by)) {
+    const amount = ps.reduce((s, p) => s + p.f.merchantReceives, 0);
+    const id = uuid();
+    postCall('payment/credit (proposed)', { TrxId: id.slice(0, 8) + '…', AcctNum: '••••' + MERCHANTS[cat].id.slice(-4), Amt: egp(amount) });
+    const ref = digits(19);
+    postReply({ Status: 0, RefNum: ref }, 'ok');
+    st.statement.push({ trxId: id, refNum: ref, direction: 'debit', amount });
+    post('payout', S.merchantPayoutLines(MERCHANTS[cat].id, amount), { trxId: id, ref });
+    ps.forEach((p) => (p.paidOut = true));
+    out.push({ name: MERCHANTS[cat].name, count: ps.length, amount });
+  }
+  st.payouts = out;
+  // reconciliation: ledger movements on the transit account vs Post's statement
+  postCall('statement (proposed)', { StmtDate: S.businessDate(new Date()) });
+  const expected = [];
+  for (const e of st.journal) {
+    if (!e.trxId) continue;
+    const net = e.lines.filter((l) => l.account === 'transit').reduce((s, l) => s + (l.direction === 'debit' ? l.amount : -l.amount), 0);
+    if (net) expected.push({ trxId: e.trxId, direction: net > 0 ? 'credit' : 'debit', amount: Math.abs(net) });
+  }
+  const pool = st.statement.map((s) => ({ ...s, used: false }));
+  const rows = [];
+  for (const x of expected) {
+    const s = pool.find((y) => !y.used && y.trxId === x.trxId && y.direction === x.direction);
+    if (s) s.used = true;
+    rows.push({ trx: x.trxId, dir: x.direction, sw: x.amount, po: s?.amount ?? null, res: !s ? 'Missing at Post' : s.amount === x.amount ? 'Matched' : 'Amount differs' });
+  }
+  for (const s of pool.filter((y) => !y.used)) {
+    const unk = st.payments.find((p) => p.id === s.trxId && p.status === 'unknown');
+    rows.push({ trx: s.trxId, dir: s.direction, sw: null, po: s.amount, res: unk ? 'Unknown payment: resolve it' : 'Missing at Swntq' });
+  }
+  const ok = rows.every((r) => r.res === 'Matched');
+  st.recon = { rows, ok, sw: expected.reduce((s, x) => s + (x.direction === 'credit' ? x.amount : -x.amount), 0), po: st.statement.reduce((s, x) => s + (x.direction === 'credit' ? x.amount : -x.amount), 0) };
+  log(ok ? 'ok' : 'wait', ok ? 'Reconciliation balanced to the piastre' : 'Reconciliation has exceptions', `${rows.filter((r) => r.res === 'Matched').length} matched, ${rows.filter((r) => r.res !== 'Matched').length} to check`);
+  st.tab = 'eod';
+  render();
+}
+
+// ------------------------------------------------------------------ feed
+function log(kind, title, body) {
+  st.feed.unshift({ kind, title, body, t: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
+  st.feed = st.feed.slice(0, 60);
+}
+
+// ------------------------------------------------------------------ render: steps
+function renderSteps() {
+  const p = st.payments[0];
+  const linked = !!st.customer;
+  const sold = st.payments.length > 0;
+  const paid = st.payments.some((x) => ['succeeded', 'refunded'].includes(x.status));
+  const books = !!st.recon;
+  const list = [['Link the customer\'s Post account', linked], ['Charge a sale', sold], ['Customer pays with PIN', paid], ['Check the books', books]];
+  const first = list.findIndex((x) => !x[1]);
+  $('steps').innerHTML = list.map(([t, d], i) => `<span class="${d ? 'done' : i === first ? 'on' : ''}">${d ? '✓ ' : ''}${esc(t)}</span>`).join('');
+}
+
+// ------------------------------------------------------------------ render: POS
+function renderPos() {
+  const m = MERCHANTS[st.cat];
+  $('mname').textContent = `${m.name} · ${m.ar}`;
+  const p = !st.amount && cur()?.merchant === st.cat ? cur() : null;
+  const f = quote(st.amount);
+  let body;
+  if (p && !st.amount) {
+    const pill = { awaiting: ['wait', 'Waiting for the customer'], processing: ['wait', 'Processing'], unknown: ['wait', 'Waiting for Egypt Post to confirm'], succeeded: ['ok', 'Paid'], failed: ['bad', 'Failed'], refunded: ['', 'Refunded'] }[p.status];
+    body = `
+      <div class="amt num"><small>EGP</small>${egp(p.amount)}</div>
+      <div class="row" style="justify-content:space-between"><span class="pill ${pill[0]}">${pill[1]}</span><span class="small mute">${p.method === 'qr' ? 'QR code' : p.method === 'link' ? 'Payment link' : 'Approval request'}</span></div>
+      ${p.status === 'awaiting' && p.method === 'qr' ? `<div class="qrbox"><div id="qr"></div><div><b>Customer scans this</b><p class="small mute" style="margin-top:4px">Valid for 5 minutes. It carries a signed payment id, never account details.</p></div></div>` : ''}
+      ${p.status === 'awaiting' && p.method === 'link' ? `<div class="quote"><span>Link to share on WhatsApp</span><b></b><span style="grid-column:1/-1;overflow-wrap:anywhere;color:var(--or2)">${esc(p.link)}</span></div>` : ''}
+      ${p.status === 'awaiting' && p.method === 'approval' ? `<div class="quote"><span>Request sent to</span><b>${esc(st.ph.phone)}</b></div>` : ''}
+      <div class="quote num"><span>Customer pays</span><b>${egp(p.f.customerPays)}</b><span>Shop receives</span><b>${egp(p.f.merchantReceives)}</b><span class="mute">Swntq fee + VAT</span><span class="mute">${egp(p.f.swntqFeeGross + p.f.vat)}</span><span class="mute">Egypt Post fee</span><span class="mute">${egp(p.f.postFee)}</span></div>
+      ${p.status === 'failed' ? `<p class="small" style="color:var(--bad)">${esc(T.en[p.reason])}. Take cash or try again.</p>` : ''}
+      ${p.status === 'succeeded' ? `<p class="small mute">Post reference ${esc(p.ref)}</p>` : ''}
+      <div class="row" style="margin-top:auto">
+        ${p.status === 'awaiting' ? `<button id="cancel">Cancel</button>` : `<button class="pri" id="newsale">New sale</button>`}
+        ${p.status === 'succeeded' && !p.paidOut ? `<button id="refund">Refund</button>` : ''}
+        ${p.status === 'unknown' ? `<button id="resolve">Check with Egypt Post</button>` : ''}
+      </div>`;
+  } else {
+    body = `
+      <div class="top"><select id="cat" aria-label="Shop type">${Object.entries(MERCHANTS).map(([k, v]) => `<option value="${k}" ${k === st.cat ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+      <div class="amt num"><small>EGP</small>${egp(st.amount)}</div>
+      <div class="items">${m.items.map(([n, a], i) => `<button data-item="${i}">${esc(n)}<span>${egp(a)}</span></button>`).join('')}</div>
+      <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => `<button data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k === 'C' ? 'Clear' : k}">${k}</button>`).join('')}</div>
+      <div class="seg">${[['qr', 'QR code'], ['approval', 'Approval'], ['link', 'Link']].map(([k, t]) => `<button data-m="${k}" class="${st.method === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${f && !f.error ? `<div class="quote num"><span>Customer pays</span><b>${egp(f.customerPays)}</b><span>You receive</span><b>${egp(f.merchantReceives)}</b></div>` : f?.error ? `<p class="small" style="color:var(--bad)">${esc(f.error)}</p>` : `<p class="small mute">Tap items or type an amount.</p>`}
+      <button class="pri" id="charge" ${f && !f.error ? '' : 'disabled'}>Charge${f && !f.error ? ' EGP ' + egp(st.amount) : ''}</button>`;
+  }
+  $('pos').innerHTML = body;
+  const q = $('qr');
+  if (q && window.QRCode) new QRCode(q, { text: `SWNTQ1:${p.id}:demo`, width: 120, height: 120, colorDark: '#000', colorLight: '#fff' });
+  else if (q) q.textContent = `SWNTQ1:${p.id.slice(0, 8)}`;
+}
+
+// ------------------------------------------------------------------ render: phone
+function renderPhone() {
+  const L = T[st.lang];
+  const ph = st.ph;
+  const el = $('phone');
+  el.dir = st.lang === 'ar' ? 'rtl' : 'ltr';
+  el.lang = st.lang;
+  let h = `<div class="bar"><span class="brand">SW<i>N</i>TQ</span><button class="lang" id="lang">${st.lang === 'en' ? 'عربي' : 'English'}</button></div>`;
+  if (!st.customer) {
+    if (ph.step === 'phone') h += `<h3>${L.hi}</h3><label for="pphone">${L.phone}</label><input id="pphone" inputmode="tel" value="${esc(ph.phone)}"><button class="pri" id="psend">${L.send}</button>`;
+    if (ph.step === 'code') h += `<div class="sms pop">${L.sms} <b>${ph.sent}</b></div><label for="pcode">${L.code}</label><input id="pcode" inputmode="numeric" maxlength="6" value="${esc(ph.code)}"><button class="pri" id="pverify">${L.verify}</button>${ph.err ? `<p class="small" style="color:var(--bad)">${esc(ph.err)}</p>` : ''}`;
+    if (ph.step === 'link') h += `<label for="pnid">${L.nid}</label><input id="pnid" inputmode="numeric" maxlength="14" value="${esc(ph.nid)}"><label for="pname">${L.name}</label><input id="pname" value="${esc(ph.name)}"><button class="pri" id="plink">${L.link}</button>${ph.err ? `<p class="small" style="color:var(--bad)">${esc(ph.err)}</p>` : ''}<p class="small mute">Sample data. Egypt Post's register call returns every account held under this ID.</p>`;
+    if (ph.step === 'pin') h += `${accountsHtml(L, ph.accounts)}<label for="ppin">${L.pin}</label><input id="ppin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" value=""><button class="pri" id="psetpin">${L.done}</button>${ph.err ? `<p class="small" style="color:var(--bad)">${esc(ph.err)}</p>` : ''}`;
+    el.innerHTML = h;
+    return;
+  }
+  const p = cur();
+  const showPay = p && ((p.status === 'awaiting' && p.seen) || ['processing', 'unknown', 'succeeded', 'failed', 'refunded'].includes(p.status) && p.seen);
+  if (showPay) h += payHtml(L, p);
+  else {
+    h += accountsHtml(L, st.customer.accounts, st.customer.def);
+    const waiting = p && p.status === 'awaiting';
+    if (waiting && p.method === 'approval') h += `<div class="card pop" style="border-color:var(--or)"><b>${L.approve}</b><p>${esc(st.lang === 'ar' ? p.mar : p.mname)}</p><p class="big num">EGP ${egp(p.f.customerPays)}</p><button class="pri" id="open" style="width:100%;margin-top:8px">${L.pay}</button></div>`;
+    else if (waiting && p.method === 'link') h += `<button class="pri" id="open">${L.openLink}</button>`;
+    else h += `<button class="pri" id="open" ${waiting ? '' : 'disabled'}>${L.scan}</button>${waiting ? '' : `<p class="small mute">${L.nothing}</p>`}`;
+  }
+  el.innerHTML = h;
+}
+function accountsHtml(L, accts, def) {
+  return `<b>${L.accounts}</b>` + accts.map((a) => `<div class="card acc ${a.num === def ? 'def' : ''} ${a.eligible ? '' : 'off'}"><div class="row" style="justify-content:space-between"><span>${a.kind === 'current' ? L.current : L.savings} ••••${a.num.slice(-4)}</span>${a.num === def ? '<span class="pill" style="color:var(--or2)">★</span>' : ''}</div>${a.eligible ? `<p class="small mute" style="margin-top:6px">${L.balance}</p><p class="big num">EGP ${egp(a.balance)}</p>` : `<p class="small mute" style="margin-top:6px">${L.notEl}</p>`}</div>`).join('');
+}
+function payHtml(L, p) {
+  const name = st.lang === 'ar' ? p.mar : p.mname;
+  const acct = st.customer.accounts.find((a) => a.num === st.customer.def);
+  if (p.status === 'awaiting' || p.status === 'processing') {
+    return `<p class="mute small">${p.method === 'approval' ? L.approve : L.pay}</p><h3>${esc(name)}</h3>
+      <div class="card num"><div class="row" style="justify-content:space-between"><span>${L.amount}</span><span>${egp(p.amount)}</span></div>
+      ${p.f.postFeeFromCustomer ? `<div class="row" style="justify-content:space-between"><span>${L.postfee}</span><span>${egp(p.f.postFeeFromCustomer)}</span></div>` : ''}
+      ${p.f.swntqFeeFromCustomer ? `<div class="row" style="justify-content:space-between"><span>Swntq</span><span>${egp(p.f.swntqFeeFromCustomer + p.f.vatFromCustomer)}</span></div>` : ''}
+      <hr style="border:0;border-top:1px solid #333"><div class="row" style="justify-content:space-between"><b>${L.total}</b><b class="big">${egp(p.f.customerPays)}</b></div>
+      <p class="small mute">${L.from} ${L.current} ••••${acct.num.slice(-4)}</p></div>
+      <p class="small" style="text-align:center">${L.enterPin}</p>
+      <div class="pinrow">${[0, 1, 2, 3, 4, 5].map((i) => `<i class="${i < st.ph.pinEntry.length ? 'f' : ''}"></i>`).join('')}</div>
+      ${st.ph.err ? `<p class="small" style="color:var(--bad);text-align:center">${esc(st.ph.err)}</p>` : ''}
+      <div class="pinpad" dir="ltr">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((k) => k ? `<button data-pin="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}</button>` : '<span></span>').join('')}</div>`;
+  }
+  if (p.status === 'succeeded' || p.status === 'refunded') {
+    return `<div class="check pop"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></div>
+      <h3 style="text-align:center">${p.status === 'refunded' ? L.refunded : L.paid}</h3>
+      <div class="rcpt num"><b>${L.receipt} · ${esc(name)}</b><hr>
+        <div class="r"><span>${L.amount}</span><span>${egp(p.amount)}</span></div>
+        <div class="r"><span>${L.postfee}</span><span>${egp(p.f.postFeeFromCustomer)}</span></div>
+        <div class="r"><b>${L.total}</b><b>EGP ${egp(p.f.customerPays)}</b></div><hr>
+        <div class="r"><span>${L.from}</span><span>••••${acct.num.slice(-4)}</span></div>
+        <div class="r"><span>${L.ref}</span><span>${esc(p.ref)}</span></div></div>
+      <button id="home">${L.done}</button>`;
+  }
+  if (p.status === 'unknown') return `<div class="card" style="border-color:var(--wait)"><b>${L.pending}</b><p class="small mute" style="margin-top:6px">${L.pendingTx}</p></div><button id="home">${L.done}</button>`;
+  return `<div class="card" style="border-color:var(--bad)"><b>${L.failed}</b><p class="small" style="margin-top:6px">${esc(L[p.reason])}</p></div><button id="home">${L.done}</button>`;
+}
+
+// ------------------------------------------------------------------ render: feed & scenarios
+function renderFeed() {
+  $('feed').innerHTML = st.feed.length ? st.feed.map((e) => `<div class="ev ${e.kind}"><span class="t">${e.t}</span> <b>${esc(e.title)}</b>${e.body ? `<code>${esc(e.body)}</code>` : ''}</div>`).join('') : `<p class="mute small">Each call to Egypt Post, its reply and every ledger entry will appear here as you go.</p>`;
+  $('scen').innerHTML = SCEN.map(([k, t, d]) => `<button data-s="${k}" class="${st.scen === k ? 'on' : ''}"><b>${t}</b><br><span class="small mute">${d}</span></button>`).join('');
+}
+
+// ------------------------------------------------------------------ render: back office
+function renderOffice() {
+  $('tabs').innerHTML = [['ledger', 'Ledger'], ['eod', 'End of day'], ['fees', 'Fee settings'], ['pay', 'Payments']].map(([k, t]) => `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${t}</button>`).join('');
+  const o = $('office');
+  if (st.tab === 'ledger') {
+    const accts = Object.keys(st.balances);
+    const vals = accts.map((a) => [a, bal(a)]);
+    const max = Math.max(1, ...vals.map(([, v]) => Math.abs(v)));
+    const d = Object.values(st.balances).reduce((s, b) => s + b.d, 0), c = Object.values(st.balances).reduce((s, b) => s + b.c, 0);
+    o.innerHTML = `<div class="kpis"><div class="kpi hl"><span class="small mute">Debits = credits</span><b class="num">${egp(d)}</b></div><div class="kpi"><span class="small mute">Entries</span><b class="num">${st.journal.length}</b></div><div class="kpi"><span class="small mute">Transit account at Post</span><b class="num">${egp(bal('transit'))}</b></div><div class="kpi"><span class="small mute">Swntq revenue</span><b class="num">${egp(bal('swntq_fee_revenue'))}</b></div></div>
+      <div class="grid2"><div><h3 style="margin-bottom:12px">Balances</h3><div class="bars">${vals.length ? vals.map(([a, v]) => `<div class="b"><span>${esc(label(a))}</span><span class="track"><span class="fill ${v < 0 ? 'neg' : ''}" style="width:${(Math.abs(v) / max) * 100}%"></span></span><span class="num">${egp(v)}</span></div>`).join('') : '<p class="mute">No entries yet. Make a sale first.</p>'}</div>
+      <p class="small mute" style="margin-top:12px">${d === c ? 'Every entry balances; the ledger is append-only and a refund is a new reversing entry.' : ''}</p></div>
+      <div><h3 style="margin-bottom:12px">Journal</h3>${st.journal.slice().reverse().slice(0, 8).map((e) => `<div class="entry"><b>${esc(e.kind)}</b>${e.lines.map((l) => `<div class="l"><span class="mute">${l.direction === 'debit' ? 'Dr' : 'Cr'}</span><span>${esc(label(l.account))}</span><span>${egp(l.amount)}</span></div>`).join('')}</div>`).join('') || '<p class="mute">Empty.</p>'}</div></div>`;
+  } else if (st.tab === 'eod') {
+    const r = st.recon;
+    const unknown = st.payments.filter((p) => p.status === 'unknown').length;
+    o.innerHTML = `<div class="row" style="margin-bottom:18px"><button class="pri" id="eod">Run payouts and reconcile</button>${unknown ? `<button id="resolve2">Resolve ${unknown} unknown payment${unknown > 1 ? 's' : ''}</button>` : ''}<span class="small mute">In production this runs every morning before 09:00 Cairo time.</span></div>
+      ${r ? `<div class="kpis"><div class="kpi ${r.ok ? 'hl' : ''}"><span class="small mute">Result</span><b>${r.ok ? 'Balanced' : 'Exceptions'}</b></div><div class="kpi"><span class="small mute">Swntq ledger, transit net</span><b class="num">${egp(r.sw)}</b></div><div class="kpi"><span class="small mute">Egypt Post statement, net</span><b class="num">${egp(r.po)}</b></div><div class="kpi"><span class="small mute">Payouts sent</span><b class="num">${st.payouts.length}</b></div></div>
+      <div class="grid2"><div><h3 style="margin-bottom:10px">Merchant payouts</h3>${st.payouts.length ? `<table class="stack"><thead><tr><th>Shop</th><th>Payments</th><th>Paid</th></tr></thead><tbody>${st.payouts.map((x) => `<tr><td>${esc(x.name)}</td><td class="n">${x.count}</td><td class="n">${egp(x.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="mute">Nothing new to pay out.</p>'}</div>
+      <div><h3 style="margin-bottom:10px">Matched against Post's statement</h3><div class="scroll"><table class="stack"><thead><tr><th>Payment</th><th>Direction</th><th>Swntq</th><th>Post</th><th>Result</th></tr></thead><tbody>${r.rows.map((x) => `<tr><td>${esc(x.trx.slice(0, 8))}</td><td>${x.dir === 'credit' ? 'In' : 'Out'}</td><td class="n">${x.sw == null ? '–' : egp(x.sw)}</td><td class="n">${x.po == null ? '–' : egp(x.po)}</td><td style="color:${x.res === 'Matched' ? 'var(--ok)' : 'var(--wait)'}">${esc(x.res)}</td></tr>`).join('')}</tbody></table></div></div></div>` : '<p class="mute">Make a few sales, then run the end of day.</p>'}
+      <p class="note" style="margin-top:18px">Egypt Post does not offer payouts, statements, status or balance checks in its API yet. This demo and the simulator use the versions Swntq proposes to Post; against the real Post today these screens say "not available yet".</p>`;
+  } else if (st.tab === 'fees') {
+    const dr = st.draft;
+    const pending = st.rules.find((r) => r.status === 'pending');
+    const active = ruleObjs().sort((a, b) => b.version - a.version)[0];
+    const draftRule = draftToRule();
+    const ex = [6500, 50000, 500000];
+    o.innerHTML = `<div class="grid2"><div>
+      <h3>Propose a fee change</h3>
+      <div class="form"><div><label for="frate">Swntq fee, %</label><input id="frate" type="number" min="0" max="10" step="0.05" value="${dr.rate}"></div>
+      <div><label for="fpayer">Swntq fee paid by</label><select id="fpayer"><option value="merchant" ${dr.payer === 'merchant' ? 'selected' : ''}>Shop</option><option value="customer" ${dr.payer === 'customer' ? 'selected' : ''}>Customer</option></select></div>
+      <div><label for="fpost">Egypt Post fee</label><select id="fpost"><option value="own" ${dr.post === 'own' ? 'selected' : ''}>0.7%, min EGP 6, paid by customer</option><option value="own_swntq" ${dr.post === 'own_swntq' ? 'selected' : ''}>0.7%, min EGP 6, out of Swntq's fee</option><option value="share" ${dr.post === 'share' ? 'selected' : ''}>30% of Swntq's fee (70/30 share)</option></select></div>
+      <div><label for="fvat">VAT on Swntq fee, %</label><input id="fvat" type="number" min="0" max="30" step="1" value="${dr.vat}"></div></div>
+      <div class="row" style="margin-top:14px"><button class="pri" id="propose" ${pending ? 'disabled' : ''}>Propose as Alice</button><button id="approve" ${pending ? '' : 'disabled'}>Approve as Bob</button><button id="approveSelf" ${pending ? '' : 'disabled'}>Approve as Alice</button></div>
+      <p class="small mute" style="margin-top:10px" id="fmsg">${pending ? `Version ${pending.version} is waiting for a second person.` : `Active: ${esc(active?.name ?? '')} (v${active?.version}).`}</p>
+      </div><div><h3 style="margin-bottom:10px">What it means</h3><div class="scroll"><table><thead><tr><th>Sale</th><th>Customer pays</th><th>Shop gets</th><th>Post</th><th>Swntq keeps</th></tr></thead><tbody>${ex.map((a) => { let f; try { f = S.computeFees(draftRule, a); } catch (e) { return `<tr><td class="n">${egp(a)}</td><td colspan="4">${esc(e.message)}</td></tr>`; } return `<tr><td class="n">${egp(a)}</td><td class="n">${egp(f.customerPays)}</td><td class="n">${egp(f.merchantReceives)}</td><td class="n">${egp(f.postFee)}</td><td class="n" style="color:${f.swntqNet < 0 ? 'var(--bad)' : 'var(--ok)'}">${egp(f.swntqNet)}</td></tr>`; }).join('')}</tbody></table></div>
+      <p class="small mute" style="margin-top:10px">Past payments keep the fee version they were charged with. The person who proposes a change cannot approve it.</p></div></div>`;
+  } else {
+    o.innerHTML = st.payments.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Time</th><th>Shop</th><th>Method</th><th>Amount</th><th>Customer paid</th><th>Status</th></tr></thead><tbody>${st.payments.map((p) => `<tr><td>${new Date(p.created).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td><td>${esc(p.mname)}</td><td>${p.method}</td><td class="n">${egp(p.amount)}</td><td class="n">${egp(p.f.customerPays)}</td><td>${p.status}${p.paidOut ? ' · paid out' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mute">No payments yet.</p>';
+  }
+}
+function draftToRule() {
+  const d = st.draft;
+  const post = d.post === 'share' ? { model: 'share_of_swntq_fee', shareBp: 3000 } : { model: 'own_rate', rateBp: 70, min: 600, tierSize: 5000000, paidBy: d.post === 'own' ? 'customer' : 'swntq' };
+  return { id: 'default', version: st.rules.length + 1, name: `Swntq ${d.rate}% (${d.payer === 'merchant' ? 'shop' : 'customer'}) + ${d.post === 'share' ? 'Post 30% share' : d.post === 'own' ? 'Post 0.7% min 6 (customer)' : 'Post 0.7% min 6 (from Swntq fee)'}`, scope: {}, swntqFee: { rateBp: Math.round(Number(d.rate) * 100) || 0, fixed: 0 }, swntqFeePayer: d.payer, postFee: post, vatRateBp: Math.round(Number(d.vat) * 100) || 0, validFrom: new Date() };
+}
+
+function render() {
+  renderSteps(); renderPos(); renderPhone(); renderFeed(); renderOffice(); save();
+}
+
+// ------------------------------------------------------------------ events
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  const L = T[st.lang];
+  if (d.k) { if (d.k === 'C') st.amount = 0; else if (d.k === '⌫') st.amount = Math.floor(st.amount / 10); else if (st.amount < 1e8) st.amount = st.amount * 10 + Number(d.k); return render(); }
+  if (d.item) { st.amount += MERCHANTS[st.cat].items[d.item][1]; return render(); }
+  if (d.m) { st.method = d.m; return render(); }
+  if (d.s) { st.scen = d.s; return render(); }
+  if (d.tab) { st.tab = d.tab; return render(); }
+  if (d.pin) {
+    if (d.pin === '⌫') st.ph.pinEntry = st.ph.pinEntry.slice(0, -1);
+    else if (st.ph.pinEntry.length < 6) st.ph.pinEntry += d.pin;
+    st.ph.err = '';
+    if (st.ph.pinEntry.length === 6) return confirmPay();
+    return render();
+  }
+  switch (b.id) {
+    case 'charge': return createPayment();
+    case 'cancel': { const p = cur(); if (p) { p.status = 'failed'; p.reason = 'unavailable'; st.payments = st.payments.filter((x) => x !== p); st.active = null; } return render(); }
+    case 'newsale': st.active = null; st.amount = 0; return render();
+    case 'refund': return refund(cur() ?? st.payments[0]);
+    case 'resolve': case 'resolve2': return resolveUnknown();
+    case 'lang': st.lang = st.lang === 'en' ? 'ar' : 'en'; return render();
+    case 'psend': { const v = $('pphone').value; if (!/^\s*(\+?20|0)?1[0125][\d\s]{8,10}$/.test(v)) { return; } st.ph.phone = v; st.ph.sent = digits(6); st.ph.code = ''; st.ph.step = 'code'; log('', 'Sign-in code sent by SMS', 'Codes expire after 3 minutes; 3 tries.'); return render(); }
+    case 'pverify': { const v = $('pcode').value.trim(); if (v !== st.ph.sent) { st.ph.err = 'Wrong code'; return render(); } st.ph.err = ''; st.ph.step = 'link'; return render(); }
+    case 'plink': {
+      const nid = $('pnid').value.trim(); const name = $('pname').value.trim();
+      if (!/^[23]\d{13}$/.test(nid)) { st.ph.err = 'National ID must be 14 digits'; return render(); }
+      st.ph.nid = nid; st.ph.name = name; st.ph.err = '';
+      postCall('register', { MsgId: uuid().slice(0, 8) + '…', IdentityNum: nid.slice(0, 3) + '•••••••••' + nid.slice(-2), MobileNum: '•••••••' + st.ph.phone.replace(/\D/g, '').slice(-4), CustomerName: name, CustomerType: 'I' });
+      const regId = digits(16);
+      st.ph.accounts = [{ num: digits(14), type: 'جارى بدون عائد', kind: 'current', balance: 1000000, eligible: true }, { num: digits(14), type: 'توفير', kind: 'savings', balance: 500000, eligible: false }];
+      st.ph.regId = regId;
+      postReply({ Status: 0, regID: '••••' + regId.slice(-4), Accounts: `\n  current ••••${st.ph.accounts[0].num.slice(-4)} (eligible)\n  savings ••••${st.ph.accounts[1].num.slice(-4)} (not eligible)\n` }, 'ok');
+      st.ph.step = 'pin';
+      return render();
+    }
+    case 'psetpin': {
+      const pin = $('ppin').value;
+      if (!/^\d{6}$/.test(pin) || /^(\d)\1{5}$/.test(pin) || pin === '123456') { st.ph.err = '6 digits, not too simple'; return render(); }
+      st.customer = { regId: st.ph.regId, accounts: st.ph.accounts, pin, def: st.ph.accounts[0].num };
+      st.ph.err = '';
+      log('ok', 'Customer linked to Egypt Post', 'Account numbers are encrypted; only the last 4 digits are shown.');
+      return render();
+    }
+    case 'open': { const p = cur(); if (p) { p.seen = true; st.ph.pinEntry = ''; st.ph.err = ''; } return render(); }
+    case 'home': { const p = cur(); if (p) p.seen = false; return render(); }
+    case 'clear': st.feed = []; return render();
+    case 'eod': return endOfDay();
+    case 'propose': {
+      const r = draftToRule();
+      try { S.validateRule(r); } catch (e) { $('fmsg').textContent = e.message; return; }
+      st.rules.push({ ...r, version: Math.max(...st.rules.map((x) => x.version)) + 1, validFrom: new Date().toISOString(), status: 'pending', by: 'Alice' });
+      log('', 'Fee change proposed by Alice', r.name);
+      return render();
+    }
+    case 'approveSelf': $('fmsg').textContent = 'Refused: the person who proposed a fee change cannot approve it.'; return;
+    case 'approve': {
+      const p = st.rules.find((r) => r.status === 'pending');
+      for (const r of st.rules) if (r.status === 'approved' && !r.validTo) r.validTo = new Date().toISOString();
+      p.status = 'approved'; p.ok = 'Bob'; p.validFrom = new Date(Date.now() - 1).toISOString();
+      log('ok', `Fee change approved by Bob (v${p.version})`, 'New sales use it from now; past payments keep their version.');
+      return render();
+    }
+    case 'copy': navigator.clipboard?.writeText($('cmds').textContent).then(() => (b.textContent = 'Copied')).catch(() => (b.textContent = 'Select and copy'));
+  }
+});
+document.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (t.id === 'cat') { st.cat = t.value; st.active = null; return render(); }
+  if (['frate', 'fpayer', 'fpost', 'fvat'].includes(t.id)) {
+    st.draft = { rate: $('frate').value, payer: $('fpayer').value, post: $('fpost').value, vat: $('fvat').value };
+    return render();
+  }
+});
+document.addEventListener('input', (ev) => {
+  const t = ev.target;
+  if (t.id === 'pphone') st.ph.phone = t.value;
+  if (t.id === 'pcode') st.ph.code = t.value;
+});
+// QR "scan": when the customer is on the home screen and a QR is waiting, the Scan button opens it.
+
+function start(saved) {
+  st = saved && saved.rules ? saved : fresh();
+  render();
+}
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>

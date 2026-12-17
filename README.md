@@ -86,3 +86,14 @@ customer in, link their (simulated) Post accounts and pay.
 - [docs/api-walkthrough.md](docs/api-walkthrough.md): the API end to end with curl
 - [docs/roadmap.md](docs/roadmap.md): what comes next and in what order
 - Design: Phase 1 discovery, Phase 2 MVP scope, Phase 3 architecture and Phase 4 payment method (Claude Docs in the project)
+
+## Clickable demo
+
+`demo/` holds a single-page, browser-only demo of the MVP loop (shop terminal, customer phone, back office).
+It runs the real fee and ledger code from `packages/` bundled into `demo/engine.js`; Egypt Post is simulated in the page.
+Rebuild the bundle after changing fees or ledger code:
+
+```sh
+npx -y esbuild@0.25.10 demo/src/engine.ts --bundle --format=iife --global-name=Swntq --target=es2020 \
+  --alias:@swntq/money=./packages/money/src/index.ts --outfile=demo/engine.js
+```
