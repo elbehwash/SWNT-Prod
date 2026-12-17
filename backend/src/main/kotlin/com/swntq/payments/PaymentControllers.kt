@@ -45,6 +45,10 @@ class CustomerPaymentController(
     private val signatures: DeviceSignatureVerifier,
     private val json: ObjectMapper,
 ) {
+    @GetMapping("/v1/payments")
+    fun mine(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "30") limit: Int) =
+        payments.customerPayments(jwt.caller().userId, limit)
+
     @PostMapping("/v1/qr/resolve")
     fun resolve(@RequestBody b: ResolveBody) = payments.resolve(b.qr)
 

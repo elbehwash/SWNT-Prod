@@ -23,7 +23,7 @@ enum class AccountType(val normalSide: Side) {
     EGYPT_POST_FEES(Side.DEBIT),      // expense: fees SWNTQ pays Egypt Post
     SWNTQ_REVENUE(Side.CREDIT),       // merchant fees SWNTQ earns
     FEE_REVENUE(Side.CREDIT),         // retired (old 50/50 split model)
-    EGYPT_POST_PAYABLE(Side.CREDIT),  // retired (old 50/50 split model)
+    EGYPT_POST_PAYABLE(Side.CREDIT),  // Egypt Post's share of SWNTQ's merchant fees, owed until paid (EGYPT_POST_FEE_SHARE)
 }
 
 object PlatformAccounts {
@@ -32,6 +32,8 @@ object PlatformAccounts {
     val EGYPT_POST_IN_TRANSIT: UUID = UUID.fromString("00000000-0000-0000-0000-00000000f005")
     val SWNTQ_BANK: UUID = UUID.fromString("00000000-0000-0000-0000-00000000f006")
     val EGYPT_POST_FEES: UUID = UUID.fromString("00000000-0000-0000-0000-00000000f007")
+    /** Egypt Post's share of SWNTQ's merchant fees, owed to Egypt Post until paid. */
+    val EGYPT_POST_PAYABLE: UUID = UUID.fromString("00000000-0000-0000-0000-00000000f004")
 }
 
 data class Leg(val accountId: UUID, val side: Side, val amount: Long)

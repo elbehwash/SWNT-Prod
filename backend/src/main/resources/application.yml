@@ -46,6 +46,10 @@ management:
   health.redis.enabled: ${REDIS_ENABLED:false}
 
 swntq:
+  features:
+    # SWNTQ balance with cash top-ups at post offices. Off: customers pay from their Egypt Post account only.
+    # Holding customer money may need a CBE licence; switch on only once that is settled.
+    stored-value: ${STORED_VALUE_ENABLED:false}
   jobs:
     enabled: ${JOBS_ENABLED:true}
   db:

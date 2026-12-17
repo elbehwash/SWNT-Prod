@@ -3,6 +3,8 @@ spring:
     url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/swntq_test}
   flyway.clean-disabled: false
 swntq:
+  features:
+    stored-value: true   # most tests use the SWNTQ balance; StoredValueOffTest covers the default (off)
   security:
     jwt-secret: test-secret-0123456789abcdef0123456789
     otp-dev-echo: true

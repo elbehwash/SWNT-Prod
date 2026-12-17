@@ -10,6 +10,7 @@ import com.swntq.ledger.OwnerType
 import com.swntq.ledger.StatementLine
 import com.swntq.payments.LimitsProperties
 import com.swntq.payments.TierLimits
+import com.swntq.platform.FeaturesProperties
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
@@ -30,6 +31,8 @@ data class WalletView(
     val kycTier: Int,
     val limits: TierLimits,
     val egyptPost: EgyptPostLinkView?,
+    /** False: there is no SWNTQ balance; the app pays from [egyptPost] and hides the balance and cash top-up. */
+    val storedValue: Boolean = true,
 )
 
 @Service
@@ -38,10 +41,13 @@ class WalletService(
     private val users: UserRepository,
     private val limits: LimitsProperties,
     private val links: EgyptPostLinkService,
+    private val features: FeaturesProperties,
 ) {
     fun view(userId: UUID): WalletView {
         val u = users.find(userId)!!
-        return WalletView(ledger.balance(walletOf(userId)), "EGP", u.kycTier, limits.forTier(u.kycTier), links.get("CUSTOMER", userId))
+        return WalletView(
+            ledger.balance(walletOf(userId)), "EGP", u.kycTier, limits.forTier(u.kycTier), links.get("CUSTOMER", userId), features.storedValue,
+        )
     }
 
     fun history(userId: UUID, limit: Int): List<StatementLine> = ledger.statement(walletOf(userId), limit.coerceIn(1, 100))

@@ -32,6 +32,12 @@ interface EgyptPostGateway {
      */
     fun debitCustomer(req: DebitRequest): RailResult<DebitApproved>
 
+    /**
+     * Undoes an in-app debit (Egypt Post's payment/reverse). Used when SWNTQ cannot record a payment Egypt Post
+     * already approved, so the customer is never charged for a payment that does not exist.
+     */
+    fun reverseDebit(req: ReverseRequest): RailResult<String>
+
     /** Pays a merchant from SWNTQ's Egypt Post account to the merchant's Egypt Post account. */
     fun transferToAccount(req: TransferRequest): RailResult<TransferReceipt>
 
@@ -57,12 +63,18 @@ enum class MandateStatus { PENDING, ACTIVE, REJECTED, REVOKED }
 
 data class LinkAccountRequest(
     val idempotencyKey: String, val ownerId: UUID, val nationalId: String, val phone: String, val accountNumber: String,
+    val customerName: String? = null,
 )
 data class AccountLink(val accountRef: String, val accountMasked: String, val mandateStatus: MandateStatus, val mandateRef: String?)
 
 data class DebitRequest(
     val idempotencyKey: String, val accountRef: String, val amount: Long, val reference: String, val businessDate: LocalDate,
+    /** Egypt Post's own fee on this debit, kept at source (BenficaryFees on the wire). */
+    val beneficiaryFee: Long = 0,
+    /** SWNTQ's fee on this payment, for Egypt Post's records (CompanyFees on the wire). */
+    val companyFee: Long = 0,
 )
+data class ReverseRequest(val idempotencyKey: String, val accountRef: String, val originalIdempotencyKey: String)
 data class DebitApproved(val debitRef: String, val amount: Long)
 
 data class TransferRequest(

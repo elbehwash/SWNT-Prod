@@ -22,7 +22,12 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
-data class EgyptPostLinkView(val accountMasked: String, val mandateStatus: MandateStatus, val accountRef: String)
+data class EgyptPostLinkView(
+    val accountMasked: String,
+    val mandateStatus: MandateStatus,
+    /** Internal: for the live Egypt Post API it holds the full account number, so it is never sent to the apps. */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore val accountRef: String,
+)
 data class LinkBody(val nationalId: String, val accountNumber: String)
 
 /**
@@ -47,7 +52,7 @@ class EgyptPostLinkService(
             throw BadRequest("national_id_in_use", "This national ID is already linked to another account")
         }
         val (ownerType, ownerId) = owner(caller)
-        val r = rails.linkAccount(LinkAccountRequest("link:$ownerType:$ownerId:$accountNumber", ownerId, nationalId, user.phone, accountNumber))
+        val r = rails.linkAccount(LinkAccountRequest("link:$ownerType:$ownerId:$accountNumber", ownerId, nationalId, user.phone, accountNumber, user.fullName))
         val link = when (r) {
             is RailResult.Success -> r.value
             is RailResult.Declined -> throw Unprocessable(r.code, r.reason)

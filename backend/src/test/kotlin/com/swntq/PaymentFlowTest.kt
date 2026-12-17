@@ -128,11 +128,11 @@ class PaymentFlowTest {
         val paid = c.signedPost("/v1/payments", body, key)
         assertEquals(200, paid.status, paid.toString())
         assertEquals(37_950L, paid.body["balanceAfter"].long())
-        assertEquals(181L, paid.body["fee"].long())
+        assertEquals(121L, paid.body["fee"].long())     // 1% of EGP 120.50, half-up
         assertEquals(paid.body["paymentId"], c.signedPost("/v1/payments", body, key).body["paymentId"])   // retry is safe
         assertEquals(37_950L, c.get("/v1/wallet").body["balance"].long())
         assertEquals(409, c.signedPost("/v1/payments", body).status)                                     // already paid
-        assertEquals(11_869L, m.get("/v1/merchant").body["pendingBalance"].long())
+        assertEquals(11_929L, m.get("/v1/merchant").body["pendingBalance"].long())
     }
 
     @Test
@@ -154,7 +154,7 @@ class PaymentFlowTest {
         assertEquals(200, r.status, r.toString())
         assertEquals("EGYPT_POST_ACCOUNT", r.body["source"])
         assertNull(r.body["balanceAfter"])
-        assertEquals(2_462L, m.get("/v1/merchant").body["pendingBalance"].long())   // 25.00 - 0.38 fee
+        assertEquals(2_475L, m.get("/v1/merchant").body["pendingBalance"].long())   // 25.00 - 0.25 fee (1%)
 
         // Mandate still pending at Egypt Post
         val p = customer(0)
@@ -188,7 +188,7 @@ class PaymentFlowTest {
         assertTrue(result.payoutsPaid >= 1)
         assertTrue(result.payoutsWithoutAccount >= 1)                       // held until the merchant links an account
         assertEquals(0L, m.get("/v1/merchant").body["availableBalance"].long())
-        assertEquals(985L, noAccount.get("/v1/merchant").body["availableBalance"].long())
+        assertEquals(990L, noAccount.get("/v1/merchant").body["availableBalance"].long())
 
         val report = settlement.report(b)
         assertEquals("SUBMITTED", report.submitStatus)

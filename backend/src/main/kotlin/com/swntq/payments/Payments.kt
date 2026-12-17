@@ -18,6 +18,7 @@ import com.swntq.rails.DebitRequest
 import com.swntq.rails.MandateStatus
 import com.swntq.rails.RailClient
 import com.swntq.rails.RailResult
+import com.swntq.rails.ReverseRequest
 import com.swntq.identity.UserRepository
 import com.swntq.ledger.AccountType
 import com.swntq.ledger.EntryRequest
@@ -28,6 +29,7 @@ import com.swntq.ledger.PlatformAccounts
 import com.swntq.ledger.Side
 import com.swntq.merchant.MerchantService
 import com.swntq.merchant.QrCodes
+import com.swntq.platform.FeaturesProperties
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -60,13 +62,18 @@ data class PayRequest(
     val merchantCode: String? = null,
     val amount: Long? = null,
     val pin: String,
-    /** WALLET: the SWNTQ balance. EGYPT_POST_ACCOUNT: debit the customer's Egypt Post account now. */
-    val source: PaymentSource = PaymentSource.WALLET,
+    /**
+     * WALLET: the SWNTQ balance (only where stored value is switched on). EGYPT_POST_ACCOUNT: debit the customer's
+     * Egypt Post account now. Missing: the wallet where stored value is on, otherwise the Egypt Post account.
+     */
+    val source: PaymentSource? = null,
 )
 
 data class PaymentReceipt(
     val paymentId: UUID, val merchantId: UUID, val merchantName: String, val amount: Long, val fee: Long,
     val status: String, val at: Instant, val source: PaymentSource,
+    /** Egypt Post debit reference when paid from the Egypt Post account. */
+    val egyptPostRef: String? = null,
     /** SWNTQ balance after a WALLET payment; null when paid from the Egypt Post account. */
     val balanceAfter: Long?,
 )
@@ -93,6 +100,7 @@ class PaymentService(
     private val json: ObjectMapper,
     private val clock: Clock,
     private val intentHooks: List<IntentPaidHook>,
+    private val features: FeaturesProperties,
 ) {
     // ------------------------------------------------------------------ merchant side
 
@@ -159,24 +167,41 @@ class PaymentService(
      * Pays a merchant from the customer's wallet. Safe to retry: the same [idempotencyKey] from the same
      * customer always returns the first result and never charges twice.
      */
-    fun pay(payerId: UUID, idempotencyKey: String, req: PayRequest): PaymentReceipt {
+    fun pay(payerId: UUID, idempotencyKey: String, body: PayRequest): PaymentReceipt {
         if (idempotencyKey.length !in 8..100) throw BadRequest("invalid_idempotency_key", "Idempotency-Key must be 8 to 100 characters")
+        val source = body.source ?: if (features.storedValue) PaymentSource.WALLET else PaymentSource.EGYPT_POST_ACCOUNT
+        if (source == PaymentSource.WALLET && !features.storedValue) {
+            throw Unprocessable("stored_value_disabled", "Pay from your Egypt Post account")
+        }
+        val req = body.copy(source = source)
         val entryKey = "pay:$payerId:$idempotencyKey"
         existing(entryKey)?.let { return it }
 
         // Outside the payment transaction so wrong tries are always counted.
         auth.verifyPin(payerId, req.pin)
 
+        val debited = DebitedHolder()
         val (receipt, event) = try {
-            tx.execute { payInTx(payerId, entryKey, req) }!!
+            tx.execute { payInTx(payerId, entryKey, req, debited) }!!
         } catch (e: DuplicateKeyException) {
             return existing(entryKey) ?: throw Conflict("payment_in_progress", "This payment is already being processed")
+        } catch (e: Exception) {
+            // Egypt Post took the money but SWNTQ could not record the payment: give it back, so the customer is
+            // never charged for a payment that does not exist. Same key on retry, so it is reversed at most once.
+            debited.accountRef?.let { ref ->
+                val r = rails.reverseDebit(ReverseRequest("reverse:$entryKey", ref, entryKey))
+                if (r !is RailResult.Success) log.error("Could not reverse Egypt Post debit {} after a failed payment: {}", entryKey, r)
+            }
+            throw e
         }
         events.publishEvent(event)
         return receipt
     }
 
-    private fun payInTx(payerId: UUID, entryKey: String, req: PayRequest): Pair<PaymentReceipt, PaymentCompleted> {
+    private class DebitedHolder { var accountRef: String? = null }
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
+    private fun payInTx(payerId: UUID, entryKey: String, req: PayRequest, debited: DebitedHolder): Pair<PaymentReceipt, PaymentCompleted> {
         val payer = users.find(payerId)!!
         val (merchant, amount, intentId) = when {
             req.intentId != null -> {
@@ -213,18 +238,24 @@ class PaymentService(
 
         val now = clock.instant()
         val businessDate = days.businessDate(now)
-        val fee = fees.merchantFee(amount, merchant.feeBps, now)
+        val split = fees.merchantFeeSplit(amount, merchant.feeBps, now)
+        val fee = split.fee
         val pending = ledger.accountId(OwnerType.MERCHANT, merchant.id, AccountType.MERCHANT_PENDING)!!
         val paymentId = UUID.randomUUID()
         val wallet = ledger.accountId(OwnerType.CUSTOMER, payerId, AccountType.WALLET)!!
         var epDebitRef: String? = null
         var epFee = 0L
 
-        val legs = when (req.source) {
+        // SWNTQ's fee is split at the moment of payment: SWNTQ's part is revenue, Egypt Post's part is owed to it.
+        fun MutableList<Leg>.feeLegs() {
+            if (split.swntqShare > 0) add(Leg(PlatformAccounts.SWNTQ_REVENUE, Side.CREDIT, split.swntqShare))
+            if (split.egyptPostShare > 0) add(Leg(PlatformAccounts.EGYPT_POST_PAYABLE, Side.CREDIT, split.egyptPostShare))
+        }
+        val legs = when (req.source!!) {
             PaymentSource.WALLET -> buildList {
                 add(Leg(wallet, Side.DEBIT, amount))
                 add(Leg(pending, Side.CREDIT, amount - fee))
-                if (fee > 0) add(Leg(PlatformAccounts.SWNTQ_REVENUE, Side.CREDIT, fee))
+                feeLegs()
             }
             PaymentSource.EGYPT_POST_ACCOUNT -> {
                 val link = links.get("CUSTOMER", payerId)
@@ -233,9 +264,9 @@ class PaymentService(
                     throw Unprocessable("mandate_not_active", "Your Egypt Post debit authorization is not active yet")
                 }
                 // Same key on every retry, so Egypt Post never debits twice for one payment.
-                val debit = rails.debitCustomer(DebitRequest(entryKey, link.accountRef, amount, paymentId.toString(), businessDate))
+                val debit = rails.debitCustomer(DebitRequest(entryKey, link.accountRef, amount, paymentId.toString(), businessDate, companyFee = fee))
                 when (debit) {
-                    is RailResult.Success -> epDebitRef = debit.value.debitRef
+                    is RailResult.Success -> { epDebitRef = debit.value.debitRef; debited.accountRef = link.accountRef }
                     is RailResult.Declined -> throw Unprocessable(
                         if (debit.code == "insufficient_balance") "insufficient_funds" else "egypt_post_declined", debit.reason,
                     )
@@ -245,7 +276,7 @@ class PaymentService(
                 buildList {
                     add(Leg(PlatformAccounts.EGYPT_POST_ACCOUNT, Side.DEBIT, amount))
                     add(Leg(pending, Side.CREDIT, amount - fee))
-                    if (fee > 0) add(Leg(PlatformAccounts.SWNTQ_REVENUE, Side.CREDIT, fee))
+                    feeLegs()
                     if (epFee > 0) {
                         add(Leg(PlatformAccounts.EGYPT_POST_FEES, Side.DEBIT, epFee))
                         add(Leg(PlatformAccounts.EGYPT_POST_ACCOUNT, Side.CREDIT, epFee))
@@ -257,9 +288,9 @@ class PaymentService(
 
         jdbc.sql(
             """INSERT INTO payment (id, intent_id, payer_id, merchant_id, amount, fee, status, journal_entry_id, source,
-               ep_debit_ref, ep_fee, business_date) VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?)""",
+               ep_debit_ref, ep_fee, ep_share, business_date) VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?)""",
         ).args(paymentId, intentId, payerId, merchant.id, amount, fee, entry.id, req.source.name, epDebitRef, epFee,
-            java.sql.Date.valueOf(businessDate)).update()
+            split.egyptPostShare, java.sql.Date.valueOf(businessDate)).update()
         if (intentId != null) {
             jdbc.sql("UPDATE payment_intent SET status = 'PAID' WHERE id = ?").param(intentId).update()
             intentHooks.forEach { it.onIntentPaid(intentId, paymentId, amount, payerId, payer.fullName) }
@@ -271,14 +302,30 @@ class PaymentService(
 
         val receipt = PaymentReceipt(
             paymentId, merchant.id, merchant.name, amount, fee, "COMPLETED", now, req.source,
-            if (req.source == PaymentSource.WALLET) ledger.balance(wallet) else null,
+            egyptPostRef = epDebitRef,
+            balanceAfter = if (req.source == PaymentSource.WALLET) ledger.balance(wallet) else null,
         )
         return receipt to event
     }
 
+    /** The customer's own payments, newest first, with refunds: their history when there is no SWNTQ balance. */
+    fun customerPayments(payerId: UUID, limit: Int): List<Map<String, Any?>> =
+        jdbc.sql(
+            """SELECT p.id, m.name, m.category, p.amount, p.status, p.source, p.created_at, p.ep_debit_ref,
+                      COALESCE((SELECT SUM(r.amount) FROM payment_refund r WHERE r.payment_id = p.id), 0)
+               FROM payment p JOIN merchant m ON m.id = p.merchant_id WHERE p.payer_id = ?
+               ORDER BY p.created_at DESC LIMIT ?""",
+        ).args(payerId, limit.coerceIn(1, 100)).query { rs, _ ->
+            mapOf(
+                "id" to rs.getObject(1, UUID::class.java), "merchantName" to rs.getString(2), "merchantCategory" to rs.getString(3),
+                "amount" to rs.getLong(4), "status" to rs.getString(5), "source" to rs.getString(6),
+                "at" to rs.getTimestamp(7).toInstant(), "egyptPostRef" to rs.getString(8), "refunded" to rs.getLong(9),
+            )
+        }.list()
+
     private fun existing(entryKey: String): PaymentReceipt? =
         jdbc.sql(
-            """SELECT p.id, p.merchant_id, m.name, p.amount, p.fee, p.status, p.created_at, p.source,
+            """SELECT p.id, p.merchant_id, m.name, p.amount, p.fee, p.status, p.created_at, p.source, p.ep_debit_ref,
                       (SELECT po.balance_after FROM posting po JOIN ledger_account a ON a.id = po.account_id
                        WHERE po.entry_id = e.id AND a.type = 'WALLET') AS wallet_after
                FROM journal_entry e JOIN payment p ON p.journal_entry_id = e.id JOIN merchant m ON m.id = p.merchant_id
@@ -287,7 +334,7 @@ class PaymentService(
             PaymentReceipt(
                 rs.getObject(1, UUID::class.java), rs.getObject(2, UUID::class.java), rs.getString(3), rs.getLong(4),
                 rs.getLong(5), rs.getString(6), rs.getTimestamp(7).toInstant(), PaymentSource.valueOf(rs.getString(8)),
-                rs.getObject(9) as Long?,
+                egyptPostRef = rs.getString(9), balanceAfter = rs.getObject(10) as Long?,
             )
         }.optional().orElse(null)
 

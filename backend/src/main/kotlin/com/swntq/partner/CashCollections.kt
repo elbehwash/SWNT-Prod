@@ -4,6 +4,7 @@ import com.swntq.calendar.WorkingDays
 import com.swntq.common.BadRequest
 import com.swntq.common.Conflict
 import com.swntq.common.NotFound
+import com.swntq.common.Unprocessable
 import com.swntq.common.Unauthorized
 import com.swntq.common.PartnerUnavailable
 import com.swntq.integrations.IntegrationStore
@@ -69,8 +70,15 @@ class CashCollectionService(
     private val days: WorkingDays,
     private val limits: LimitsProperties,
     private val tx: TransactionTemplate,
+    private val features: com.swntq.platform.FeaturesProperties,
 ) {
+    /** Cash top-ups load a SWNTQ balance, so they exist only where stored value is switched on. */
+    private fun requireStoredValue() {
+        if (!features.storedValue) throw Unprocessable("stored_value_disabled", "SWNTQ does not take cash top-ups; customers pay from their Egypt Post account")
+    }
+
     fun lookup(req: LookupRequest): LookupResponse {
+        requireStoredValue()
         val user = when {
             !req.nationalId.isNullOrBlank() -> jdbc.sql("SELECT id FROM app_user WHERE national_id_hash = ? AND role = 'CUSTOMER'")
                 .args(ids.lookupHash(ids.validate(req.nationalId))).query(UUID::class.java).optional().orElse(null)
@@ -85,6 +93,7 @@ class CashCollectionService(
 
     /** Idempotent on Egypt Post's collection reference: a repeated confirmation returns the first result. */
     fun confirm(req: ConfirmRequest): ConfirmResponse {
+        requireStoredValue()
         if (req.amount <= 0) throw BadRequest("invalid_amount", "Amount must be positive")
         existing(req.collectionRef)?.let { prior ->
             if (prior.second != req.amount) throw Conflict("collection_ref_reused", "This collection reference was used for another amount")

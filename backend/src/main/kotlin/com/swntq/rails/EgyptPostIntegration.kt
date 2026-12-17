@@ -24,6 +24,7 @@ import java.net.http.HttpResponse
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
+import java.util.UUID
 
 /**
  * Egypt Post in the integrations console. Settings and keys are kept per environment:
@@ -51,6 +52,7 @@ class EgyptPostIntegration(
         description = "Cash top-ups at post offices, in-app debits from Egypt Post accounts, merchant payouts, T+1 settlement.",
         fields = listOf(
             FieldSpec("baseUrl", "API base URL", FieldType.URL, "Egypt Post's endpoint for this environment. Leave empty in sandbox to use SWNTQ's built-in mock.", requiredInLive = true),
+            FieldSpec("enpoPath", "Payment API path", FieldType.TEXT, "Path of Egypt Post's SWNTQ API (register, payment/execute, payment/reverse).", default = "/enpo/swntq"),
             FieldSpec("healthPath", "Health check path", FieldType.TEXT, "Path called by the health check and connection test.", default = "/v1/health"),
             FieldSpec("timeoutMs", "Timeout (ms)", FieldType.NUMBER, "Longest wait for an answer. The contract asks Egypt Post to answer debits within 3 seconds.", required = true, default = "3000", min = 500, max = 30_000),
             FieldSpec("breakerFailureThreshold", "Failures before pausing", FieldType.NUMBER, "Consecutive failures that pause calls (circuit breaker), so a slow partner cannot stall the platform.", required = true, default = "5", min = 1, max = 100),
@@ -117,8 +119,15 @@ class EgyptPostIntegration(
 
 /**
  * Egypt Post over HTTPS, for its sandbox and production endpoints. Reads URL, timeout and keys from the
- * console's configuration on every call. Only the health ping is wired so far: the money calls are built
- * once Egypt Post publishes its endpoint (docs/egypt-post-api.md is the specification they build to).
+ * console's configuration on every call.
+ *
+ * Wired to Egypt Post's existing XML API ([EnpoXml]): linking an account (register), in-app debits
+ * (payment/execute) and reversals (payment/reverse). The rest of [EgyptPostGateway] (mandate status, balance
+ * inquiry, transfers to merchants and refunds, SWNTQ's balance, the daily report and statement) does not exist at
+ * Egypt Post yet; those calls fail as unavailable until it does (docs/egypt-post-api.md is the specification).
+ *
+ * Business refusals become [RailResult.Declined]. HTTP errors, unreadable answers and timeouts throw, and
+ * [RailClient] turns them into [RailResult.Unavailable].
  */
 @Component
 class HttpEgyptPostGateway(private val store: IntegrationStore, private val clock: Clock) : EgyptPostGateway {
@@ -145,10 +154,64 @@ class HttpEgyptPostGateway(private val store: IntegrationStore, private val cloc
         }
     }
 
-    override fun linkAccount(req: LinkAccountRequest): RailResult<AccountLink> = notYet()
+    override fun linkAccount(req: LinkAccountRequest): RailResult<AccountLink> {
+        val name = req.customerName?.takeIf { it.isNotBlank() } ?: return RailResult.Declined("name_required", "Add your full name first")
+        val r = EnpoXml.parseRegister(post("register", EnpoXml.register(msgId(), req.nationalId, req.phone, name)))
+        if (r.status != EnpoXml.OK && r.status != EnpoXml.ALREADY_REGISTERED) return declined(r.status, r.cause)
+        val regId = r.regId ?: throw EnpoXml.XmlError("registered without regID")
+        val acc = r.accounts.firstOrNull { it.number == req.accountNumber }
+            ?: return RailResult.Declined("account_not_found", "This account number is not registered to this national ID at Egypt Post")
+        if (!acc.isCurrent) return RailResult.Declined("not_current_account", "Only an Egypt Post current account can be used for payments")
+        // The debit authorization is signed at the post office when the account is registered for SWNTQ (Annex 2).
+        return RailResult.Success(AccountLink("ENPO:$regId:${acc.number}", "****" + acc.number.takeLast(4), MandateStatus.ACTIVE, regId))
+    }
     override fun mandateStatus(accountRef: String): RailResult<MandateStatus> = notYet()
     override fun balanceInquiry(accountRef: String, amount: Long): RailResult<Boolean> = notYet()
-    override fun debitCustomer(req: DebitRequest): RailResult<DebitApproved> = notYet()
+    override fun debitCustomer(req: DebitRequest): RailResult<DebitApproved> {
+        val (regId, acct) = parseRef(req.accountRef)
+        val r = EnpoXml.parsePayment(post("payment/execute", EnpoXml.execute(
+            msgId(), EnpoXml.trxId(req.idempotencyKey), regId, acct, req.amount, req.beneficiaryFee, req.companyFee,
+        )))
+        return if (r.status == EnpoXml.OK) RailResult.Success(DebitApproved(r.refNum!!, req.amount)) else declined(r.status, r.cause)
+    }
+
+    override fun reverseDebit(req: ReverseRequest): RailResult<String> {
+        val (regId, _) = parseRef(req.accountRef)
+        val r = EnpoXml.parseReverse(post("payment/reverse", EnpoXml.reverse(msgId(), regId, EnpoXml.trxId(req.originalIdempotencyKey))))
+        return if (r.status == EnpoXml.OK) RailResult.Success("reversed:" + EnpoXml.trxId(req.originalIdempotencyKey)) else declined(r.status, r.cause)
+    }
+
+    private fun msgId() = UUID.randomUUID().toString().replace("-", "").take(20)
+
+    private fun parseRef(ref: String): Pair<String, String> {
+        val p = ref.split(':')
+        require(p.size == 3 && p[0] == "ENPO") { "Not an Egypt Post account reference" }
+        return p[1] to p[2]
+    }
+
+    private fun declined(status: Int, cause: String?): RailResult.Declined = when (status) {
+        EnpoXml.REGISTRATION_NOT_FOUND -> RailResult.Declined("registration_not_found", cause ?: "Egypt Post does not know this customer")
+        EnpoXml.REFERENCE_NOT_FOUND -> RailResult.Declined("reference_not_found", cause ?: "Egypt Post does not know this transaction")
+        else -> RailResult.Declined("egypt_post_$status", cause ?: "Egypt Post refused (status $status)")
+    }
+
+    /** One XML call. Throws on anything but HTTP 2xx, so the caller treats it as unavailable, never as a refusal. */
+    private fun post(op: String, xml: String): String {
+        val cfg = cfg()
+        val base = cfg.setting("baseUrl") ?: throw IllegalStateException("No Egypt Post API URL")
+        val path = URI(base).path.trimEnd('/') + (cfg.setting("enpoPath") ?: "/enpo/swntq").trimEnd('/') + "/" + op
+        val ts = clock.instant().epochSecond
+        val req = HttpRequest.newBuilder(URI(base.trimEnd('/') + (cfg.setting("enpoPath") ?: "/enpo/swntq").trimEnd('/') + "/" + op))
+            .timeout(Duration.ofMillis(cfg.long("timeoutMs", 3000)))
+            .header("Content-Type", "application/xml; charset=utf-8").header("Accept", "application/xml")
+            .POST(HttpRequest.BodyPublishers.ofString(xml))
+        cfg.secret(EgyptPostIntegration.OUTBOUND_KEY)?.let {
+            req.header("X-EP-Timestamp", ts.toString()).header("X-EP-Signature", EgyptPostPartnerController.sign(it, ts, "POST", path, xml))
+        }
+        val r = client.send(req.build(), HttpResponse.BodyHandlers.ofString())
+        if (r.statusCode() !in 200..299) throw IllegalStateException("Egypt Post answered HTTP ${r.statusCode()} to $op")
+        return r.body()
+    }
     override fun transferToAccount(req: TransferRequest): RailResult<TransferReceipt> = notYet()
     override fun swntqAccountBalance(): RailResult<Long> = notYet()
     override fun submitSettlementReport(date: LocalDate, csv: String): RailResult<String> = notYet()
@@ -172,6 +235,7 @@ class RoutingEgyptPostGateway(
     override fun mandateStatus(accountRef: String) = target().mandateStatus(accountRef)
     override fun balanceInquiry(accountRef: String, amount: Long) = target().balanceInquiry(accountRef, amount)
     override fun debitCustomer(req: DebitRequest) = target().debitCustomer(req)
+    override fun reverseDebit(req: ReverseRequest) = target().reverseDebit(req)
     override fun transferToAccount(req: TransferRequest) = target().transferToAccount(req)
     override fun swntqAccountBalance() = target().swntqAccountBalance()
     override fun submitSettlementReport(date: LocalDate, csv: String) = target().submitSettlementReport(date, csv)

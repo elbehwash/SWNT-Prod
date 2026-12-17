@@ -94,6 +94,21 @@ class MockEgyptPostGateway(private val props: RailsProperties, private val fees:
         }
     }
 
+    private val reversals = ConcurrentHashMap<String, String>()
+
+    override fun reverseDebit(req: ReverseRequest): RailResult<String> {
+        latency()
+        reversals[req.originalIdempotencyKey]?.let { return RailResult.Success(it) }
+        val (_, debit) = debits[req.originalIdempotencyKey] ?: return RailResult.Declined("reference_not_found", "No such debit (mock)")
+        val acc = accounts[req.accountRef] ?: return RailResult.Declined("registration_not_found", "Unknown account (mock)")
+        synchronized(acc) {
+            reversals[req.originalIdempotencyKey]?.let { return RailResult.Success(it) }
+            acc.balance.addAndGet(debit.amount)
+            swntqAccount.addAndGet(-debit.amount)
+            return RailResult.Success("EPR-${seq.incrementAndGet()}".also { reversals[req.originalIdempotencyKey] = it })
+        }
+    }
+
     override fun transferToAccount(req: TransferRequest): RailResult<TransferReceipt> {
         latency()
         transfers[req.idempotencyKey]?.let { return RailResult.Success(it.second) }

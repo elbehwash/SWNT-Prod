@@ -43,6 +43,7 @@ class RailClient(
     fun balanceInquiry(ref: String, amount: Long) =
         call("BALANCE_INQUIRY", "inq:$ref:${clock.millis()}", amount, ref) { gateway.balanceInquiry(ref, amount) }
     fun debitCustomer(req: DebitRequest) = call("DEBIT_CUSTOMER", req.idempotencyKey, req.amount, req) { gateway.debitCustomer(req) }
+    fun reverseDebit(req: ReverseRequest) = call("REVERSE_DEBIT", req.idempotencyKey, null, req) { gateway.reverseDebit(req) }
     fun transferToAccount(req: TransferRequest) =
         call("TRANSFER", req.idempotencyKey, req.amount, req) { gateway.transferToAccount(req) }
     fun swntqAccountBalance() = call("SWNTQ_BALANCE", "bal:${clock.millis()}", null, "") { gateway.swntqAccountBalance() }

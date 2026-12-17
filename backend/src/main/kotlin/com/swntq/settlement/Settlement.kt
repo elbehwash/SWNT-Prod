@@ -215,6 +215,12 @@ class SettlementService(
             ).args(d).query { rs, _ -> "D,${rs.getString(1)},MERCHANT_TRANSFER,${rs.getLong(2)},0" }.list().forEach(::appendLine)
             appendLine("T,$b,CASH_TOTAL,${cash.second},${cash.third}")
             appendLine("T,$b,IN_APP_DEBIT_TOTAL,${debit.second},${debit.third}")
+            // Egypt Post's share of SWNTQ's merchant fees on this business date (EGYPT_POST_FEE_SHARE), net of refunds.
+            val share = jdbc.sql(
+                """SELECT COALESCE((SELECT SUM(ep_share) FROM payment WHERE business_date = ?), 0)
+                        - COALESCE((SELECT SUM(ep_share_returned) FROM payment_refund WHERE business_date = ?), 0)""",
+            ).args(d, d).query(Long::class.java).single()
+            appendLine("T,$b,FEE_SHARE_TO_EGYPT_POST,$share,0")
             appendLine("T,$valueDate,EXPECTED_NET_TO_BANK,$expectedNet,0")
         }
         jdbc.sql(
