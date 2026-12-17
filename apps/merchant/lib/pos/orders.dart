@@ -250,7 +250,7 @@ class _RefundDialogState extends State<RefundDialog> {
           const SizedBox(height: 12),
           SegmentedButton<String>(
             segments: [
-              ButtonSegment(value: 'SWNTQ', label: Text(tr(context, 'To SWNTQ wallet', 'لمحفظة سونتك'))),
+              ButtonSegment(value: 'SWNTQ', label: Text(tr(context, 'Back via SWNTQ', 'استرداد عبر سونتك'))),
               ButtonSegment(value: 'CASH', label: Text(tr(context, 'Cash from drawer', 'كاش من الدرج'))),
               ButtonSegment(value: 'CREDIT', label: Text(tr(context, 'Store credit (exchange)', 'رصيد للاستبدال'))),
             ],

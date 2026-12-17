@@ -32,7 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final s = S.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.embedded ? tr(context, 'Wallet and quick charge', 'المحفظة والتحصيل السريع') : s.t('app.merchant')),
+        title: Text(widget.embedded ? tr(context, 'Payouts and quick charge', 'المستحقات والتحصيل السريع') : s.t('app.merchant')),
         automaticallyImplyLeading: false,
         actions: [
           IconButton(

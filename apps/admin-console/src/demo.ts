@@ -82,6 +82,7 @@ function seed(): State {
     id: uid(), email, displayName, role, active: true, mfa: true, password: DEMO_PASSWORD, mustChange: false, failed: 0, lockedUntil: null,
     lastLoginAt: iso(t - days * 86_400_000), createdAt: iso(t - 40 * 86_400_000),
   })
+  const approved = { status: 'APPROVED' as const, proposedBy: null, decidedBy: null }
   const users = [user('amr@swntq.demo', 'Amr', 'ADMIN', 1), user('mona@swntq.demo', 'Mona', 'ADMIN', 2), user('karim@swntq.demo', 'Karim', 'OPERATOR', 1), user('salma@swntq.demo', 'Salma', 'VIEWER', 5)]
   const s: State = {
     users, sessions: {}, tickets: {}, secrets: [], changes: [], audit: [], calls: [], balance: 1_046_250_00, exceptions: [], reports: [],
@@ -90,9 +91,11 @@ function seed(): State {
       'eta-ereceipt': { enabled: false, activeEnv: 'SANDBOX', settings: { SANDBOX: { identityUrl: 'https://id.preprod.eta.gov.eg', apiUrl: 'https://api.preprod.invoicing.eta.gov.eg', posOsVersion: 'Android' }, LIVE: { identityUrl: 'https://id.eta.gov.eg', apiUrl: 'https://api.invoicing.eta.gov.eg', posOsVersion: 'Android' } } },
     },
     fees: [
-      { id: uid(), code: 'EGYPT_POST_CASH_COLLECTION', rateBps: 7, fixedAmount: 100, minAmount: 600, maxAmount: null, taxBps: 0, effectiveFrom: '2024-02-10T22:00:00Z', note: 'Contract 11 Feb 2024: 0.07% + EGP 1, min EGP 6, taxes extra (tax rate to confirm)' },
-      { id: uid(), code: 'EGYPT_POST_IN_APP_DEBIT', rateBps: 0, fixedAmount: 0, minAmount: null, maxAmount: null, taxBps: 0, effectiveFrom: '2026-02-10T22:00:00Z', note: 'Annex 2 sets no fee for in-app debits; update when agreed' },
-      { id: uid(), code: 'MERCHANT_FEE', rateBps: 150, fixedAmount: 0, minAmount: null, maxAmount: null, taxBps: 0, effectiveFrom: '2024-02-10T22:00:00Z', note: 'SWNTQ merchant fee 1.5%, placeholder' },
+      { id: uid(), code: 'EGYPT_POST_CASH_COLLECTION', rateBps: 7, fixedAmount: 100, minAmount: 600, maxAmount: null, taxBps: 0, effectiveFrom: '2024-02-10T22:00:00Z', note: 'Contract 11 Feb 2024: 0.07% + EGP 1, min EGP 6, taxes extra (tax rate to confirm)', ...approved },
+      { id: uid(), code: 'EGYPT_POST_IN_APP_DEBIT', rateBps: 0, fixedAmount: 0, minAmount: null, maxAmount: null, taxBps: 0, effectiveFrom: '2026-02-10T22:00:00Z', note: 'Annex 2 sets no fee for in-app debits; update when agreed', ...approved },
+      { id: uid(), code: 'MERCHANT_FEE', rateBps: 150, fixedAmount: 0, minAmount: null, maxAmount: null, taxBps: 0, effectiveFrom: '2024-02-10T22:00:00Z', note: 'SWNTQ merchant fee 1.5%, placeholder', ...approved },
+      { id: uid(), code: 'MERCHANT_FEE', rateBps: 100, fixedAmount: 0, minAmount: null, maxAmount: null, taxBps: 0, effectiveFrom: '2026-11-30T22:00:00Z', note: 'SWNTQ merchant fee 1% (plan, Dec 2026). Editable', ...approved },
+      { id: uid(), code: 'EGYPT_POST_FEE_SHARE', rateBps: 3000, fixedAmount: 0, minAmount: null, maxAmount: null, taxBps: 0, effectiveFrom: '2025-12-31T22:00:00Z', note: 'Egypt Post share of the SWNTQ merchant fee: 30% (SWNTQ keeps 70%). Editable', ...approved },
     ],
   }
   state = s
@@ -462,8 +465,19 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/v1\/admin\/fees$/, c => {
     const u = need(c, 'ADMIN'); const b = c.body as unknown as FeeRule
     if (Date.parse(b.effectiveFrom) < Date.now()) throw bad('fee_in_past', 'A new price must start in the future, so past transactions keep their price')
-    const r: FeeRule = { id: uid(), code: b.code, rateBps: Number(b.rateBps) || 0, fixedAmount: Number(b.fixedAmount) || 0, minAmount: b.minAmount ?? null, maxAmount: b.maxAmount ?? null, taxBps: Number(b.taxBps) || 0, effectiveFrom: iso(Date.parse(b.effectiveFrom)), note: b.note ?? null }
-    state.fees.push(r); record(u, 'FEE_RULE_ADDED', 'fee:' + r.code, { rateBps: r.rateBps, fixed: r.fixedAmount, min: r.minAmount, from: r.effectiveFrom, note: r.note }); return r
+    if (b.code === 'EGYPT_POST_FEE_SHARE' && Number(b.rateBps) > 10_000) throw bad('invalid_fee', "Egypt Post's share cannot be more than 100% of the SWNTQ fee")
+    const r: FeeRule = { id: uid(), code: b.code, rateBps: Number(b.rateBps) || 0, fixedAmount: Number(b.fixedAmount) || 0, minAmount: b.minAmount ?? null, maxAmount: b.maxAmount ?? null, taxBps: Number(b.taxBps) || 0, effectiveFrom: iso(Date.parse(b.effectiveFrom)), note: b.note ?? null, status: 'PENDING', proposedBy: u.id, decidedBy: null }
+    state.fees.push(r); record(u, 'FEE_RULE_PROPOSED', 'fee:' + r.code, { rule: r.id, rateBps: r.rateBps, fixed: r.fixedAmount, min: r.minAmount, from: r.effectiveFrom, note: r.note }); return r
+  }],
+  ['POST', /^\/v1\/admin\/fees\/([^/]+)\/(approve|reject)$/, (c, m) => {
+    const u = need(c, 'ADMIN'); const r = state.fees.find(f => f.id === m[1])
+    if (!r) throw new Fail(404, 'not_found', 'Fee rule not found')
+    if (r.status !== 'PENDING') throw new Fail(409, 'fee_not_pending', 'This price was already decided')
+    if (r.proposedBy === u.id) throw new Fail(403, 'four_eyes', 'Another admin must decide on a price you proposed')
+    const approve = m[2] === 'approve'
+    if (approve && Date.parse(r.effectiveFrom) < Date.now()) throw new Fail(409, 'fee_start_passed', 'The start date passed while waiting. Propose the price again with a new date')
+    r.status = approve ? 'APPROVED' : 'REJECTED'; r.decidedBy = u.id
+    record(u, approve ? 'FEE_RULE_APPROVED' : 'FEE_RULE_REJECTED', 'fee:' + r.code, { rule: r.id }); return r
   }],
   ['GET', /^\/v1\/admin\/settlement\/reports$/, c => { need(c, 'VIEWER'); return state.reports }],
   ['GET', /^\/v1\/admin\/settlement\/exceptions$/, c => { need(c, 'VIEWER'); return state.exceptions.filter(e => e.status === 'OPEN') }],

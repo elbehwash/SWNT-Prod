@@ -53,6 +53,7 @@ export interface StaffUser {
 export interface FeeRule {
   id: string; code: string; rateBps: number; fixedAmount: number; minAmount: number | null; maxAmount: number | null
   taxBps: number; effectiveFrom: string; note: string | null
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'; proposedBy: string | null; decidedBy: string | null
 }
 export interface Report {
   businessDate: string; cashCount: number; cashAmount: number; cashFees: number; debitCount: number; debitAmount: number

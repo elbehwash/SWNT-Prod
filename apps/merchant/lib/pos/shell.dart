@@ -141,7 +141,7 @@ class _PosShellState extends State<PosShell> {
         (Section.orders, Icons.receipt_long_outlined, tr(c, 'Orders', 'الطلبات')),
         if (pos.useKitchen) (Section.kitchen, pos.businessType == 'CAFE' ? Icons.local_cafe_outlined : Icons.soup_kitchen_outlined, prepName(c, pos)),
         if (pos.atLeast('CASHIER')) (Section.cash, Icons.point_of_sale_outlined, tr(c, 'Cash drawer', 'الدرج')),
-        if (pos.atLeast('MANAGER')) (Section.wallet, Icons.account_balance_wallet_outlined, tr(c, 'Wallet', 'المحفظة')),
+        if (pos.atLeast('MANAGER')) (Section.wallet, Icons.account_balance_wallet_outlined, tr(c, 'Payouts', 'المستحقات')),
         if (pos.atLeast('MANAGER')) (Section.office, Icons.dashboard_customize_outlined, tr(c, 'Back office', 'الإدارة')),
       ];
 

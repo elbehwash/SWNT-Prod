@@ -248,8 +248,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Widget _qrPane() {
     if (_qr == null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(tr(context, 'The customer scans this code with the SWNTQ app and confirms with their PIN. The money reaches your SWNTQ balance.',
-            'العميل يمسح الكود بتطبيق سونتك ويؤكد برقمه السري، والمبلغ يوصل رصيدك في سونتك.')),
+        Text(tr(context, 'The customer scans this code with the SWNTQ app and confirms with their PIN. SWNTQ pays it to your Egypt Post account on the next working day.',
+            'العميل يمسح الكود بتطبيق سونتك ويؤكد برقمه السري، وسونتك تحوّل المبلغ لحسابك في البريد المصري يوم العمل التالي.')),
         const SizedBox(height: 16),
         FilledButton.icon(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60), backgroundColor: PosColors.brand),

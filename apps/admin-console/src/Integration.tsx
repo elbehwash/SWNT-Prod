@@ -312,35 +312,67 @@ function CallRow({ c, open, toggle }: { c: Call; open: boolean; toggle: () => vo
 // ------------------------------------------------------------------ fees
 
 const FEE_NAMES: Record<string, string> = {
-  EGYPT_POST_CASH_COLLECTION: 'Egypt Post fee per cash top-up', EGYPT_POST_IN_APP_DEBIT: 'Egypt Post fee per in-app debit', MERCHANT_FEE: 'SWNTQ fee charged to merchants',
+  MERCHANT_FEE: 'SWNTQ fee charged to merchants', EGYPT_POST_FEE_SHARE: "Egypt Post's share of the SWNTQ fee",
+  EGYPT_POST_IN_APP_DEBIT: 'Egypt Post fee per in-app debit', EGYPT_POST_CASH_COLLECTION: 'Egypt Post fee per cash top-up',
 }
+/** For the share, only the rate is used: it is a percentage of SWNTQ's fee, not of the sale. */
+const isShare = (code: string) => code === 'EGYPT_POST_FEE_SHARE'
 
 function Fees() {
   const me = useMe()
   const { data, error, reload } = useLoad(() => get<FeeRule[]>('/v1/admin/fees'), [])
-  const [form, setForm] = useState({ code: 'EGYPT_POST_IN_APP_DEBIT', rate: '0', fixed: '0', min: '', max: '', tax: '0', from: '', note: '' })
+  const [form, setForm] = useState({ code: 'MERCHANT_FEE', rate: '1', fixed: '0', min: '', max: '', tax: '0', from: '', note: '' })
   const { busy, run } = useAction()
   if (!data) return <Loading error={error} />
   const nowIso = new Date().toISOString()
-  const inForce = (r: FeeRule) => r.effectiveFrom <= nowIso && !data.some(o => o.code === r.code && o.effectiveFrom > r.effectiveFrom && o.effectiveFrom <= nowIso)
+  const approved = data.filter(r => r.status === 'APPROVED')
+  const inForce = (r: FeeRule) => r.status === 'APPROVED' && r.effectiveFrom <= nowIso &&
+    !approved.some(o => o.code === r.code && o.effectiveFrom > r.effectiveFrom && o.effectiveFrom <= nowIso)
+  const pending = data.filter(r => r.status === 'PENDING')
+  const decide = (r: FeeRule, approve: boolean) =>
+    run(() => post(`/v1/admin/fees/${r.id}/${approve ? 'approve' : 'reject'}`, {}), approve ? 'Price approved' : 'Price rejected').then(ok => ok && reload())
+  const state = (r: FeeRule) =>
+    r.status === 'PENDING' ? <Pill v="PENDING" text="Waiting for a second admin" />
+      : r.status === 'REJECTED' ? <span className="muted">Rejected</span>
+        : inForce(r) ? <Pill v="OK" text="In force" /> : r.effectiveFrom > nowIso ? <Pill v="PENDING" text="Scheduled" /> : <span className="muted">Replaced</span>
   const pound = (s: string) => (s.trim() === '' ? null : Math.round(Number(s) * 100))
   const add = (e: FormEvent) => {
     e.preventDefault()
     run(() => post('/v1/admin/fees', {
       code: form.code, rateBps: Number(form.rate) * 100, fixedAmount: pound(form.fixed) ?? 0, minAmount: pound(form.min), maxAmount: pound(form.max),
       taxBps: Number(form.tax) * 100, effectiveFrom: new Date(form.from).toISOString(), note: form.note || null,
-    }), 'New price saved').then(ok => ok && reload())
+    }), 'Proposed. Another admin must approve it').then(ok => ok && reload())
   }
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
   return (
     <div className="stack">
-      <p className="muted" style={{ margin: 0, maxWidth: '75ch' }}>Prices are never edited in place: a new price is a new line with a start date in the future, so every past transaction keeps the price it was charged. Egypt Post must give 15 days' notice of a change.</p>
+      <p className="muted" style={{ margin: 0, maxWidth: '75ch' }}>Prices are never edited in place: a new price is a new line with a start date in the future, so every past transaction keeps the price it was charged. One admin proposes a price and a different admin approves it. Egypt Post must give 15 days' notice of a change.</p>
+      <FeeExample rules={approved} />
+      {pending.length > 0 && (
+        <section className="zone stack">
+          <h3>Waiting for approval</h3>
+          {pending.map(r => (
+            <div key={r.id} className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <b>{FEE_NAMES[r.code] ?? r.code}</b>: {Number(r.rateBps) / 100}%{!isShare(r.code) && <> + {egp(r.fixedAmount)}, min {egp(r.minAmount)}</>} from {when(r.effectiveFrom)}
+                {r.note && <div className="small muted">{r.note}</div>}
+              </div>
+              {can(me, 'ADMIN') && (r.proposedBy === me?.id
+                ? <span className="small muted">You proposed this. Another admin must decide.</span>
+                : <div className="row" style={{ gap: 8 }}>
+                    <button className="primary" disabled={busy} onClick={() => decide(r, true)}>Approve</button>
+                    <button disabled={busy} onClick={() => decide(r, false)}>Reject</button>
+                  </div>)}
+            </div>
+          ))}
+        </section>
+      )}
       <div className="scroll">
         <table>
           <thead><tr><th>Fee</th><th className="num">Rate</th><th className="num">Fixed</th><th className="num">Minimum</th><th className="num">Maximum</th><th className="num">Tax</th><th>From</th><th>Note</th></tr></thead>
           <tbody>{data.map(r => (
-            <tr key={r.id} style={{ opacity: inForce(r) || r.effectiveFrom > nowIso ? 1 : 0.55 }}>
-              <td>{FEE_NAMES[r.code] ?? r.code}<div className="small">{inForce(r) ? <Pill v="OK" text="In force" /> : r.effectiveFrom > nowIso ? <Pill v="PENDING" text="Scheduled" /> : <span className="muted">Replaced</span>}</div></td>
+            <tr key={r.id} style={{ opacity: inForce(r) || (r.status !== 'REJECTED' && r.effectiveFrom > nowIso) ? 1 : 0.55 }}>
+              <td>{FEE_NAMES[r.code] ?? r.code}<div className="small">{state(r)}</div></td>
               <td className="num">{Number(r.rateBps) / 100}%</td><td className="num">{egp(r.fixedAmount)}</td><td className="num">{egp(r.minAmount)}</td><td className="num">{egp(r.maxAmount)}</td>
               <td className="num">{Number(r.taxBps) / 100}%</td><td style={{ whiteSpace: 'nowrap' }}>{when(r.effectiveFrom)}</td><td className="small">{r.note}</td>
             </tr>
@@ -349,10 +381,11 @@ function Fees() {
       </div>
       {can(me, 'ADMIN') && (
         <form onSubmit={add} className="zone stack" style={{ maxWidth: 760 }}>
-          <h3>Schedule a new price</h3>
+          <h3>Propose a new price</h3>
+          <p className="small muted" style={{ margin: 0 }}>It applies only after a different admin approves it, from the start date you choose.</p>
           <div><label htmlFor="fc">Fee</label><select id="fc" value={form.code} onChange={set('code')}>{Object.entries(FEE_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))' }}>
-            <div><label htmlFor="fr">Rate %</label><input id="fr" type="number" step="0.0001" min="0" value={form.rate} onChange={set('rate')} /></div>
+            <div><label htmlFor="fr">{isShare(form.code) ? "Egypt Post's share of SWNTQ's fee %" : 'Rate %'}</label><input id="fr" type="number" step="0.0001" min="0" max={isShare(form.code) ? 100 : undefined} value={form.rate} onChange={set('rate')} /></div>
             <div><label htmlFor="ff">Fixed (EGP)</label><input id="ff" type="number" step="0.01" min="0" value={form.fixed} onChange={set('fixed')} /></div>
             <div><label htmlFor="fmin">Minimum (EGP)</label><input id="fmin" type="number" step="0.01" min="0" value={form.min} onChange={set('min')} /></div>
             <div><label htmlFor="fmax">Maximum (EGP)</label><input id="fmax" type="number" step="0.01" min="0" value={form.max} onChange={set('max')} /></div>
@@ -360,9 +393,36 @@ function Fees() {
           </div>
           <div><label htmlFor="ffrom">Starts</label><input id="ffrom" type="datetime-local" value={form.from} onChange={set('from')} required /></div>
           <div><label htmlFor="fnote">Note</label><input id="fnote" value={form.note} onChange={set('note')} placeholder="e.g. Egypt Post letter of 1 Jan 2027" /></div>
-          <div><button className="primary" disabled={busy}>Save new price</button></div>
+          <div><button className="primary" disabled={busy}>Propose</button></div>
         </form>
       )}
+    </div>
+  )
+}
+
+/** What a sale costs and who gets what, under the prices in force now. Same rounding as the server (half-up). */
+function FeeExample({ rules }: { rules: FeeRule[] }) {
+  const nowIso = new Date().toISOString()
+  const current = (code: string) => rules.filter(r => r.code === code && r.effectiveFrom <= nowIso).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0]
+  const fee = current('MERCHANT_FEE'); const share = current('EGYPT_POST_FEE_SHARE')
+  if (!fee) return null
+  const round = (x: number) => Math.floor(x + 0.5)
+  const rows = [6_500, 50_000, 500_000].map(sale => {
+    let f = sale * Number(fee.rateBps) / 10_000 + fee.fixedAmount
+    if (fee.minAmount != null) f = Math.max(f, fee.minAmount)
+    if (fee.maxAmount != null) f = Math.min(f, fee.maxAmount)
+    const total = round(f * (1 + Number(fee.taxBps) / 10_000))
+    const post = share ? Math.min(total, round(total * Number(share.rateBps) / 10_000)) : 0
+    return { sale, total, post, swntq: total - post, merchant: sale - total }
+  })
+  return (
+    <div className="scroll">
+      <table>
+        <thead><tr><th className="num">Sale</th><th className="num">Merchant receives</th><th className="num">SWNTQ fee</th><th className="num">Egypt Post share</th><th className="num">SWNTQ keeps</th></tr></thead>
+        <tbody>{rows.map(r => (
+          <tr key={r.sale}><td className="num">{egp(r.sale)}</td><td className="num">{egp(r.merchant)}</td><td className="num">{egp(r.total)}</td><td className="num">{egp(r.post)}</td><td className="num">{egp(r.swntq)}</td></tr>
+        ))}</tbody>
+      </table>
     </div>
   )
 }
