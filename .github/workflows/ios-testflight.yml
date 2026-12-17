@@ -1,0 +1,62 @@
+# Builds the SWNTQ Demo iPhone app (customer + shop in one app, built-in test backend) on a Mac runner.
+# Without the Apple secrets it only checks that the app compiles (unsigned). With them it signs the app
+# automatically and uploads it to TestFlight. Secrets (repository settings > Secrets and variables > Actions):
+#   APPLE_TEAM_ID                  10-character Team ID from developer.apple.com > Membership
+#   APP_STORE_CONNECT_KEY_ID       App Store Connect > Users and Access > Integrations > App Store Connect API key ID
+#   APP_STORE_CONNECT_ISSUER_ID    Issuer ID shown on the same page
+#   APP_STORE_CONNECT_API_KEY      contents of the downloaded AuthKey_XXXX.p8 file (role: App Manager)
+# The app record (bundle ID com.swntq.demo) must exist in App Store Connect before the first upload.
+name: iOS TestFlight
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-67uhab, mvp]
+    paths: [".github/workflows/ios-testflight.yml", "apps/demo/ios/**"]
+jobs:
+  ios:
+    runs-on: macos-15
+    env:
+      HAS_KEYS: ${{ secrets.APP_STORE_CONNECT_API_KEY != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: "3.50.3", cache: true }
+      - name: Compile (unsigned)
+        if: env.HAS_KEYS != 'true'
+        working-directory: apps/demo
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign --dart-define=DEMO=true --build-number=${{ github.run_number }}
+          echo "Built without signing. Add the Apple secrets to upload to TestFlight." >> "$GITHUB_STEP_SUMMARY"
+      - name: Archive, sign and upload to TestFlight
+        if: env.HAS_KEYS == 'true'
+        working-directory: apps/demo
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s' "$API_KEY" > "$KEY_PATH"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          flutter pub get
+          flutter build ios --release --config-only --dart-define=DEMO=true --build-number=${{ github.run_number }}
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+          rm -f "$KEY_PATH"
+          echo "Uploaded build ${{ github.run_number }} to TestFlight. It appears in App Store Connect after Apple's processing (about 10-30 minutes)." >> "$GITHUB_STEP_SUMMARY"

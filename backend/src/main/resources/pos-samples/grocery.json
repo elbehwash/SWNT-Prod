@@ -1,0 +1,188 @@
+{
+ "categories": [
+  {
+   "name": "Fruit and vegetables",
+   "color": "#4CAF50",
+   "products": [
+    {
+     "name": "Tomatoes",
+     "price": 1800,
+     "unit": "KG",
+     "station": "NONE",
+     "barcode": "2000101",
+     "trackStock": true,
+     "stockQty": 40000,
+     "reorderLevel": 5000
+    },
+    {
+     "name": "Cucumbers",
+     "price": 2200,
+     "unit": "KG",
+     "station": "NONE",
+     "barcode": "2000102",
+     "trackStock": true,
+     "stockQty": 25000,
+     "reorderLevel": 5000
+    },
+    {
+     "name": "Potatoes",
+     "price": 1500,
+     "unit": "KG",
+     "station": "NONE",
+     "barcode": "2000103",
+     "trackStock": true,
+     "stockQty": 60000,
+     "reorderLevel": 10000
+    },
+    {
+     "name": "Bananas",
+     "price": 3500,
+     "unit": "KG",
+     "station": "NONE",
+     "barcode": "2000104",
+     "trackStock": true,
+     "stockQty": 3000,
+     "reorderLevel": 5000
+    },
+    {
+     "name": "Red apples",
+     "price": 6500,
+     "unit": "KG",
+     "station": "NONE",
+     "barcode": "2000105",
+     "trackStock": true,
+     "stockQty": 18000,
+     "reorderLevel": 5000
+    }
+   ]
+  },
+  {
+   "name": "Dairy",
+   "color": "#2196F3",
+   "products": [
+    {
+     "name": "Full-cream milk 1 L",
+     "price": 4500,
+     "station": "NONE",
+     "barcode": "6220001000036",
+     "trackStock": true,
+     "stockQty": 30,
+     "reorderLevel": 10
+    },
+    {
+     "name": "Plain yoghurt 105 g",
+     "price": 900,
+     "station": "NONE",
+     "barcode": "6220001000043",
+     "trackStock": true,
+     "stockQty": 48,
+     "reorderLevel": 12
+    },
+    {
+     "name": "White cheese (Istanbuli)",
+     "price": 16000,
+     "unit": "KG",
+     "station": "NONE",
+     "barcode": "2000201",
+     "trackStock": true,
+     "stockQty": 8000,
+     "reorderLevel": 2000
+    },
+    {
+     "name": "Butter 200 g",
+     "price": 9500,
+     "station": "NONE",
+     "barcode": "6220001000050",
+     "trackStock": true,
+     "stockQty": 3,
+     "reorderLevel": 5
+    }
+   ]
+  },
+  {
+   "name": "Pantry",
+   "color": "#FF9800",
+   "products": [
+    {
+     "name": "Egyptian rice 1 kg",
+     "price": 3800,
+     "station": "NONE",
+     "barcode": "6220001000067",
+     "trackStock": true,
+     "stockQty": 40,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Pasta 400 g",
+     "price": 1800,
+     "station": "NONE",
+     "barcode": "6220001000074",
+     "trackStock": true,
+     "stockQty": 60,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Sugar 1 kg",
+     "price": 3500,
+     "station": "NONE",
+     "barcode": "6220001000081",
+     "trackStock": true,
+     "stockQty": 35,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Sunflower oil 1 L",
+     "price": 8500,
+     "station": "NONE",
+     "barcode": "6220001000098",
+     "trackStock": true,
+     "stockQty": 20,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Black tea 250 g",
+     "price": 7000,
+     "station": "NONE",
+     "barcode": "6220001000104",
+     "trackStock": true,
+     "stockQty": 12,
+     "reorderLevel": 5
+    }
+   ]
+  },
+  {
+   "name": "Drinks and snacks",
+   "color": "#9C27B0",
+   "products": [
+    {
+     "name": "Mineral water 1.5 L",
+     "price": 1000,
+     "station": "NONE",
+     "barcode": "6220001000111",
+     "trackStock": true,
+     "stockQty": 96,
+     "reorderLevel": 24
+    },
+    {
+     "name": "Cola 1 L",
+     "price": 2500,
+     "station": "NONE",
+     "barcode": "6220001000128",
+     "trackStock": true,
+     "stockQty": 36,
+     "reorderLevel": 12
+    },
+    {
+     "name": "Potato chips",
+     "price": 1000,
+     "station": "NONE",
+     "barcode": "6220001000135",
+     "trackStock": true,
+     "stockQty": 50,
+     "reorderLevel": 10
+    }
+   ]
+  }
+ ],
+ "type": "GROCERY"
+}

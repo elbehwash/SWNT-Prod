@@ -1,86 +1,247 @@
-# Defaults are production-shaped. values-dev.yaml turns on the simulator.
+# Defaults are production-shaped. values-dev.yaml, values-staging.yaml and values-prod.yaml change sizes and switches.
+
+global:
+  environment: prod            # dev | staging | prod (shown on every pod and metric)
+  imageRegistry: ""            # e.g. registry.swntq.internal ; empty = use image.repository as written
+  imagePullSecrets: []
+  # Label that spreads replicas across failure domains. On premises we label each node with its rack.
+  topologyKey: topology.kubernetes.io/zone
+
 image:
-  registry: registry.swntq.local # the on-prem registry in the Swntq data centre
-  repository: swntq
-  tag: '' # defaults to .Chart.AppVersion
+  repository: swntq/backend
+  tag: ""                      # defaults to .Chart.AppVersion; CI sets the immutable digest instead
+  digest: ""                   # sha256:... ; when set it wins over tag (prod always deploys by digest)
   pullPolicy: IfNotPresent
-imagePullSecrets: []
 
-# One Secret (created outside the chart: Vault / External Secrets / sealed-secrets) holding:
-#   DATABASE_URL, DATA_KEY, HASH_KEY, JWT_SECRET, ADMIN_KEYS, ADAPTER_TOKEN
-existingSecret: swntq-secrets
+# Settings shared by the API and the worker (both run the same backend image).
+backend:
+  egyptPost:
+    mode: live                 # mock | live
+    baseUrl: ""                # Egypt Post endpoint over the private link
+    # CIDRs of Egypt Post's endpoints; egress to anything else is blocked by network policy.
+    cidrs: []
+  dbPoolSize: 20
+  # Per-pod limits shared through Valkey (env names as the backend reads them).
+  rateLimits:
+    RL_ANON_PER_MIN: 120
+    RL_USER_PER_MIN: 300
+    RL_PAY_PER_MIN: 20
+    RL_OTP_PHONE_10M: 3
+    RL_OTP_PHONE_DAY: 10
+    RL_OTP_IP_HOUR: 30
+  extraEnv: []
+  # Secret with JWT_SECRET, DATA_KEY, LOOKUP_PEPPER, EGYPT_POST_HMAC_SECRET and CONFIG_KEY (encrypts integration keys
+  # and authenticator seeds; 32 random bytes, base64), plus REDIS_PASSWORD when Valkey is used.
+  # In staging and prod it is written by External Secrets from Vault (step 4); the chart never holds real secrets.
+  existingSecret: swntq-backend
+  # dev only: let the chart create the secret above with throwaway values.
+  createDevSecret: false
 
-payments:
+api:
   replicas: 3
-  env:
-    NODE_ENV: production
-    PUBLIC_PAY_URL: https://pay.swntq.com
-    PAYMENT_TTL_SECONDS: '300'
-    UNKNOWN_RESOLVE_AFTER_SECONDS: '30'
-    UNKNOWN_REVERSE_FALLBACK: 'false' # only once Egypt Post agrees to the reversal workaround
-    POST_FEE_DEDUCTED_AT_SOURCE: 'true'
-    RESOLVER_INTERVAL_MS: '5000'
-    DB_POOL_MAX: '20'
   resources:
-    requests: { cpu: 250m, memory: 256Mi }
-    limits: { memory: 512Mi }
+    requests: { cpu: "1", memory: 1Gi }
+    limits: { memory: 1536Mi }
   autoscaling:
     enabled: true
     minReplicas: 3
-    maxReplicas: 20
+    maxReplicas: 40
     targetCPUUtilizationPercentage: 60
   pdb:
     minAvailable: 2
-  nodeSelector: { swntq.com/pool: payment-zone }
-  tolerations: []
+  terminationGracePeriodSeconds: 40
 
-postAdapter:
+worker:
+  enabled: true
+  # Exactly one: it runs settlement and treasury jobs. Kubernetes restarts it on another node if its node fails.
+  replicas: 1
+  resources:
+    requests: { cpu: 500m, memory: 768Mi }
+    limits: { memory: 1Gi }
+
+web:
+  enabled: true
+  image:
+    repository: swntq/backoffice-web
+    tag: ""
+    digest: ""
   replicas: 2
-  env:
-    NODE_ENV: production
-    POST_BASE_URL: https://enpo-appconnect.example.invalid # set per environment; never commit Post's real address
-    POST_TIMEOUT_MS: '10000'
-    POST_MAX_CONNECTIONS: '50' # concurrency cap agreed with Egypt Post
-    POST_EXTENSIONS_ENABLED: 'false'
-  # mTLS client certificate for Egypt Post (tls.crt, tls.key, ca.crt)
-  tlsSecret: ''
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 64Mi }
+
+# Back-office console for SWNTQ staff (Egypt Post and later integrations). INTERNAL ONLY: it gets its own gateway
+# on an internal address; the public gateway answers 404 to the console API paths (/v1/admin/, /v1/console-auth/).
+console:
+  enabled: true
+  image:
+    repository: swntq/admin-console
+    tag: ""
+    digest: ""
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 64Mi }
+  hostname: admin.swntq.internal
+  # Secret with CONSOLE_BOOTSTRAP_EMAIL and CONSOLE_BOOTSTRAP_PASSWORD. Used once, to create the first admin when
+  # there is none. Delete the Secret after the first sign-in.
+  bootstrapSecret: swntq-console-bootstrap
+  # dev/PoC only: create the bootstrap Secret with this email and a random password.
+  createDevBootstrap: false
+  devBootstrapEmail: admin@swntq.local
+  gateway:
+    create: true
+    name: swntq-internal
+    className: envoy-internal  # its own Envoy with an address on the internal network (deploy/platform/gateway.yaml)
+    port: 443                  # 443 with TLS; the PoC uses 8090 without TLS
+    tls:
+      enabled: true
+      secretName: swntq-admin-tls
+    # Source addresses allowed to open the console (staff VPN, office VLAN). Empty = no address check
+    # (only acceptable when the gateway address itself is reachable from the internal network only).
+    allowedCIDRs: []
+
+# Public entry point (Gateway API). The gateway itself (Envoy Gateway) is installed once per cluster.
+gateway:
+  create: true                 # create a Gateway for this release; false = attach routes to an existing one
+  className: envoy
+  name: swntq
+  hostnames:
+    api: api.swntq.example
+    web: office.swntq.example
+  tls:
+    enabled: true
+    secretName: swntq-tls      # from cert-manager or the bank's PKI
+  # Per-client rate limit at the edge (requests per second per IP). Finer limits per user/device are in the backend.
+  rateLimit:
+    enabled: true
+    requestsPerSecondPerIP: 50
+  # true when a TCP load balancer in front (HAProxy) sends the PROXY protocol, so the real client IP is known.
+  proxyProtocol: false
+  # Route for Egypt Post's calls into SWNTQ (cash top-ups): https://<api host>/partner/egypt-post/v1/...
+  partner:
+    enabled: true
+    allowedCIDRs: []           # Egypt Post's source addresses; required in prod
+
+postgres:
+  # mode: cnpg    = this chart creates a CloudNativePG cluster (the operator must be installed)
+  # mode: external = use an existing database (set external.host)
+  mode: cnpg
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:17
+  # The CloudNativePG images run Postgres as uid 26; the official postgres image (used locally) as 999.
+  uid: 26
+  storage:
+    size: 200Gi
+    storageClass: ""           # on premises: a local NVMe class (e.g. topolvm or local-path on dedicated disks)
+  walStorage:
+    size: 50Gi
+    storageClass: ""
+  # Pin Postgres to the database workers (labelled and tainted in the install guide). Empty = any node.
+  nodeSelector: {}
+  tolerations: []
+  # Zero data loss: a payment commits only after one other server has it.
+  synchronous:
+    enabled: true
+    number: 1
+  resources:
+    requests: { cpu: "4", memory: 16Gi }
+    limits: { memory: 16Gi }
+  parameters:
+    max_connections: "400"
+    shared_buffers: 4GB
+    effective_cache_size: 12GB
+    wal_compression: "on"
+    log_min_duration_statement: "500ms"
+  pooler:
+    enabled: true              # PgBouncer in front of the primary (transaction pooling)
+    instances: 3
+    defaultPoolSize: "50"
+    maxClientConn: "2000"
+  readReplicasService: true    # history and reports read from replicas (DB_READ_URL)
+  # Least privilege: API and worker log in as a runtime role that can read and write rows, but cannot change the
+  # schema, the migration history or past ledger entries. A job applies each release's migrations as the schema owner.
+  runtimeRole:
+    enabled: true
+    name: swntq_app
+    # Secret of type kubernetes.io/basic-auth (username = name). Staging and prod: synced from Vault.
+    # Default name: <cluster>-runtime. The chart creates it only when backend.createDevSecret is true.
+    secretName: ""
+  migrations:
+    resources:
+      requests: { cpu: 200m, memory: 384Mi }
+      limits: { memory: 512Mi }
+  # Backups: base backups plus continuous WAL archiving to S3-compatible storage, for point-in-time restore.
+  # Needs the CloudNativePG Barman Cloud plugin in cnpg-system (deploy/backup/README.md).
+  backup:
+    enabled: false
+    # Bucket and prefix. On premises: Ceph RGW or MinIO on storage hosts that are not the database hosts.
+    destinationPath: s3://swntq-pg-backups/
+    endpointURL: ""             # e.g. https://s3.backup.swntq.internal
+    endpointCA: {}              # { name: <secret>, key: ca.crt } when the store uses a private CA
+    s3AddressingStyle: path
+    # Secret in this namespace with ACCESS_KEY_ID and ACCESS_SECRET_KEY (from Vault in staging and prod).
+    credentialsSecret: swntq-backup-s3
+    region: ""
+    encryption: ""              # AES256 when the store supports server-side encryption
+    walCompression: zstd
+    dataCompression: snappy
+    walMaxParallel: 4
+    dataJobs: 2
+    retentionPolicy: 35d        # keep enough for a month-end restore plus margin
+    # Full base backup schedule (CloudNativePG cron, with seconds). WAL is archived every few seconds in between.
+    schedule: "0 0 1 * * *"     # daily 01:00
+    # A WAL segment is archived at least this often, which bounds data loss if every database server is lost.
+    archiveTimeout: 60s
+    # Name the backups are filed under (default: the cluster name). A cluster restored from backups must use a new
+    # name here, so it never writes over the history it was restored from.
+    serverName: ""
+    sidecarResources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { memory: 1Gi }
+    # Who the database pods may reach for backups (NetworkPolicy peers).
+    networkPeers:
+      - ipBlock: { cidr: 10.20.30.0/24 }   # storage network (placeholder, set per site)
+    networkPorts: [ { protocol: TCP, port: 443 } ]
+  # Build a new cluster from a backup instead of initdb (disaster restore). Leave empty normally.
+  recovery:
+    enabled: false
+    sourceServerName: swntq-pg  # the cluster name whose backups to use
+    targetTime: ""              # e.g. "2026-12-13 10:15:00+03" for point-in-time; empty = latest
+  external:
+    host: ""
+    port: 5432
+    database: swntq
+
+redis:
+  # embedded = single Valkey pod (dev and staging); external = HA Valkey/Redis run outside this chart
+  mode: external
+  image: valkey/valkey:8.1
+  external:
+    host: ""
+    port: 6379
   resources:
     requests: { cpu: 100m, memory: 128Mi }
     limits: { memory: 256Mi }
-  autoscaling:
-    enabled: true
-    minReplicas: 2
-    maxReplicas: 6 # throughput is capped by Egypt Post, not by pods
-    targetCPUUtilizationPercentage: 60
-  pdb:
-    minAvailable: 1
-  nodeSelector: { swntq.com/pool: payment-zone }
-  tolerations: []
-  # Egress to Egypt Post leaves only through this CIDR (the fixed egress gateway Post allow-lists)
-  postEgressCidrs: []
 
-simulator:
-  enabled: false
-  hangMs: '15000'
+kafka:
+  # embedded = Apache Kafka in KRaft mode run by this chart (dev and staging); external = Strimzi or another cluster
+  mode: external
+  image: apache/kafka:4.1.1
+  replicas: 1
+  storage:
+    size: 20Gi
+    storageClass: ""
+  external:
+    bootstrap: ""
+    namespace: kafka           # where the external cluster runs (for the network policy)
   resources:
-    requests: { cpu: 50m, memory: 64Mi }
-    limits: { memory: 128Mi }
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 1536Mi }
 
-migrations:
+networkPolicy:
   enabled: true
-
-networkPolicies:
-  enabled: true
-  # Namespaces allowed to call the payments API (the API gateway / ingress controller)
-  ingressNamespaces: [apisix, ingress-nginx]
-  # Where PostgreSQL lives (CloudNativePG cluster)
-  databaseNamespace: ''
-  databaseCidrs: []
-
-# Optional CloudNativePG cluster for the payments + ledger database (the operator must be installed)
-postgres:
-  cnpg:
-    enabled: false
-    instances: 3
-    storageSize: 50Gi
-    storageClass: ''
+  # Namespaces allowed to scrape metrics on the management port.
+  monitoringNamespace: monitoring
+  # Namespace where the Envoy Gateway proxies run.
+  gatewayNamespace: envoy-gateway-system

@@ -1,0 +1,55 @@
+{{- if eq .Values.redis.mode "embedded" }}
+# Single Valkey (open-source Redis) for dev and staging. Production uses an HA Valkey/Redis outside this chart.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "swntq.fullname" . }}-valkey
+  labels:
+    {{- include "swntq.labels" . | nindent 4 }}
+    {{- include "swntq.selector" (list . "valkey") | nindent 4 }}
+spec:
+  serviceName: {{ include "swntq.fullname" . }}-valkey
+  replicas: 1
+  selector:
+    matchLabels: {{- include "swntq.selector" (list . "valkey") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "swntq.labels" . | nindent 8 }}
+        {{- include "swntq.selector" (list . "valkey") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: valkey
+          image: {{ .Values.redis.image }}
+          {{- include "swntq.containerSecurity" . | nindent 10 }}
+          args: ["--requirepass", "$(REDIS_PASSWORD)", "--appendonly", "yes", "--maxmemory-policy", "noeviction", "--protected-mode", "yes"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.backend.existingSecret }}, key: REDIS_PASSWORD } }
+          ports: [ { name: redis, containerPort: 6379 } ]
+          readinessProbe: { tcpSocket: { port: redis }, periodSeconds: 5 }
+          resources: {{ toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts: [ { name: data, mountPath: /data } ]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "swntq.fullname" . }}-valkey
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "swntq.selector" (list . "valkey") | nindent 4 }}
+  ports: [ { name: redis, port: 6379, targetPort: redis } ]
+{{- end }}

@@ -1,6 +1,4 @@
-**/node_modules
-**/dist
-.git
-deploy
-docs
-*.md
+# Only the built back office site and its nginx config go into the web image (built from the repo root).
+*
+!apps/merchant/build/web/**
+!deploy/images/backoffice-web/**

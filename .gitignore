@@ -1,8 +1,21 @@
-node_modules/
-dist/
-coverage/
-*.log
+# build output
+backend/build/
+backend/.gradle/
+**/.dart_tool/
+**/build/
+**/.flutter-plugins*
+**/ios/Pods/
+**/android/.gradle/
+**/android/local.properties
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+web/**/node_modules/
+web/**/.next/
+# secrets
 .env
-.env.*
-!.env.example
-*.tsbuildinfo
+*.env
+*.jks
+*.keystore
+key.properties
+.idea/
+.DS_Store

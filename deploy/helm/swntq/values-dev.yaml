@@ -1,28 +1,83 @@
-# Development / test cluster: Egypt Post simulator, all proposed Post operations on, one replica each.
+# Local cluster (kind) and developer machines. Throwaway secrets, mock Egypt Post, small sizes.
+global:
+  environment: dev
 image:
-  registry: registry.swntq.local
-payments:
-  replicas: 1
-  env:
-    NODE_ENV: development
-    OTP_DEV_ECHO: 'true'
-    UNKNOWN_REVERSE_FALLBACK: 'false'
-  autoscaling: { enabled: false }
-  pdb: { minAvailable: 0 }
-  nodeSelector: {}
-postAdapter:
-  replicas: 1
-  env:
-    NODE_ENV: development
-    POST_BASE_URL: http://swntq-post-simulator:8080
-    POST_EXTENSIONS_ENABLED: 'true'
-  autoscaling: { enabled: false }
-  pdb: { minAvailable: 0 }
-  nodeSelector: {}
-simulator:
-  enabled: true
+  repository: swntq/backend
+  tag: dev
+  pullPolicy: Never            # images are loaded into kind, never pulled
+backend:
+  egyptPost:
+    mode: mock
+  createDevSecret: true
+  dbPoolSize: 10
+  extraEnv:
+    - { name: SPRING_PROFILES_ACTIVE, value: dev }
+    - { name: OTP_DEV_ECHO, value: "true" }
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 768Mi }
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 6
+  pdb:
+    minAvailable: 1
+worker:
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 768Mi }
+web:
+  enabled: false               # set true after `deploy/local/build-images.sh --web`
+  image:
+    tag: dev
+console:
+  enabled: false               # set true after building swntq/admin-console:dev (apps/admin-console/Dockerfile)
+  image:
+    tag: dev
+  hostname: admin.swntq.localhost
+  createDevBootstrap: true
+  gateway:
+    port: 8090
+    tls:
+      enabled: false
+gateway:
+  hostnames:
+    api: api.swntq.localhost
+    web: office.swntq.localhost
+  tls:
+    enabled: false
 postgres:
-  cnpg:
-    enabled: true
-    instances: 1
-    storageSize: 5Gi
+  instances: 3                 # three, so failover can be tested on a laptop
+  imageName: postgres:17
+  uid: 999
+  storage: { size: 2Gi }
+  walStorage: { size: 1Gi }
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  parameters:
+    max_connections: "100"
+    shared_buffers: 64MB
+    effective_cache_size: 256MB
+  pooler:
+    enabled: false             # PgBouncer image is pulled from ghcr.io in staging and prod
+  backup:
+    enabled: false             # deploy/local/backup-store.sh, then set true
+    destinationPath: s3://swntq-pg-backups/dev/
+    endpointURL: http://s3.backup-store.svc:8333
+    schedule: "0 0 */6 * * *"
+    retentionPolicy: 7d
+    archiveTimeout: 30s
+    networkPeers:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: backup-store } }
+        podSelector: { matchLabels: { app: s3 } }
+    networkPorts: [ { protocol: TCP, port: 8333 } ]
+redis:
+  mode: embedded
+kafka:
+  mode: embedded
+  storage: { size: 2Gi }
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1Gi }

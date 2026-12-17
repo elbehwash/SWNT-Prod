@@ -1,0 +1,76 @@
+spring:
+  application.name: swntq
+  lifecycle.timeout-per-shutdown-phase: ${SHUTDOWN_GRACE:25s}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/swntq}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:}
+    hikari.maximum-pool-size: ${DB_POOL:20}
+  flyway.enabled: ${FLYWAY_ENABLED:true}   # false on Kubernetes: a separate job migrates (platform/Migrations.kt)
+  data.redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    timeout: 200ms            # a slow Valkey must not slow payments; the limiter falls back to local counting
+    connect-timeout: 500ms
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    admin.fail-fast: false
+    producer:
+      acks: all               # an event counts as sent only when replicated
+      compression-type: lz4
+      properties:
+        enable.idempotence: true
+        linger.ms: 5
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+  threads.virtual.enabled: true
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  shutdown: graceful
+  # Behind the gateway: trust X-Forwarded-* only from it (the network policy allows nothing else in).
+  forward-headers-strategy: framework
+
+management:
+  # Separate port: never exposed through the gateway, only to the kubelet and Prometheus.
+  server.port: ${MANAGEMENT_PORT:8081}
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true
+  endpoint.health.probes.add-additional-paths: false
+  metrics.tags.application: swntq-backend
+  health.redis.enabled: ${REDIS_ENABLED:false}
+
+swntq:
+  jobs:
+    enabled: ${JOBS_ENABLED:true}
+  db:
+    read-url: ${DB_READ_URL:}           # Postgres replicas for history and reports; empty = primary
+    read-pool-size: ${DB_READ_POOL:20}
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    broadcast-group: merchant-events-${HOSTNAME:local}
+  rate-limits:
+    redis-enabled: ${REDIS_ENABLED:false}
+    anonymous-per-ip-per-minute: ${RL_ANON_PER_MIN:120}
+    user-per-minute: ${RL_USER_PER_MIN:300}
+    payments-per-user-per-minute: ${RL_PAY_PER_MIN:20}
+    otp-per-phone-per10-minutes: ${RL_OTP_PHONE_10M:3}
+    otp-per-phone-per-day: ${RL_OTP_PHONE_DAY:10}
+    otp-per-ip-per-hour: ${RL_OTP_IP_HOUR:30}
+  security:
+    jwt-secret: ${JWT_SECRET}
+    otp-dev-echo: ${OTP_DEV_ECHO:false}
+    data-key: ${DATA_KEY}
+    lookup-pepper: ${LOOKUP_PEPPER}
+  rails:
+    egypt-post:
+      mode: ${EGYPT_POST_MODE:mock}
+      base-url: ${EGYPT_POST_BASE_URL:}
+      timeout-ms: 3000
+      mock-latency-ms: 50
+      inbound-hmac-secret: ${EGYPT_POST_HMAC_SECRET:}

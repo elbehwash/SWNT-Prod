@@ -1,0 +1,23 @@
+# /etc/rancher/rke2/registries.yaml on EVERY node (then restart rke2-server / rke2-agent).
+# Harbor at registry.swntq.internal has one proxy-cache project per upstream registry; it is the only machine
+# allowed to reach those registries. Images keep their usual names in the manifests.
+mirrors:
+  docker.io:
+    endpoint: ["https://registry.swntq.internal"]
+    rewrite: { "^(.*)$": "dockerhub/$1" }
+  ghcr.io:
+    endpoint: ["https://registry.swntq.internal"]
+    rewrite: { "^(.*)$": "ghcr/$1" }
+  quay.io:
+    endpoint: ["https://registry.swntq.internal"]
+    rewrite: { "^(.*)$": "quay/$1" }
+  mcr.microsoft.com:
+    endpoint: ["https://registry.swntq.internal"]
+    rewrite: { "^(.*)$": "mcr/$1" }
+configs:
+  registry.swntq.internal:
+    tls:
+      ca_file: /etc/ssl/swntq/internal-ca.crt
+    auth:
+      username: robot$k8s-pull          # Harbor robot account with pull rights only
+      password: <robot token>

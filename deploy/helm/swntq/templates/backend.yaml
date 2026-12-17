@@ -1,0 +1,150 @@
+{{- /* API (scales out, no scheduled jobs) and worker (one pod, runs settlement and treasury jobs). Same image. */}}
+{{- $roles := list "api" }}
+{{- if .Values.worker.enabled }}{{- $roles = append $roles "worker" }}{{- end }}
+{{- range $role := $roles }}
+{{- $cfg := index $.Values $role }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "swntq.fullname" $ }}-{{ $role }}
+  labels:
+    {{- include "swntq.labels" $ | nindent 4 }}
+    {{- include "swntq.selector" (list $ $role) | nindent 4 }}
+spec:
+  {{- if not (and (eq $role "api") $.Values.api.autoscaling.enabled) }}
+  replicas: {{ $cfg.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  {{- if eq $role "worker" }}
+  strategy: { type: Recreate }   # never two workers at once, even during a rollout
+  {{- else }}
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 25% }
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "swntq.selector" (list $ $role) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "swntq.labels" $ | nindent 8 }}
+        {{- include "swntq.selector" (list $ $role) | nindent 8 }}
+        swntq.com/backend: "true"
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: {{ include "swntq.fullname" $ }}-backend
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ $.Values.api.terminationGracePeriodSeconds }}
+      {{- include "swntq.podSecurity" $ | nindent 6 }}
+      {{- include "swntq.spread" (list $ $role) | nindent 6 }}
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if include "swntq.leastPrivilege" $ }}
+      initContainers:
+        # Start only once this release's migrations are in (the migration job applies them).
+        - name: await-migrations
+          image: {{ include "swntq.image" (list $ $.Values.image) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: [await-migrations]
+          {{- include "swntq.containerSecurity" $ | nindent 10 }}
+          env:
+            - name: DB_URL
+              value: {{ include "swntq.dbUrl" $ | quote }}
+            {{- include "swntq.dbCredentials" $ | nindent 12 }}
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=60 -XX:TieredStopAtLevel=1 -Djava.io.tmpdir=/tmp"
+          resources: {{- toYaml $.Values.postgres.migrations.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      {{- end }}
+      containers:
+        - name: backend
+          image: {{ include "swntq.image" (list $ $.Values.image) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          {{- include "swntq.containerSecurity" $ | nindent 10 }}
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: management, containerPort: 8081 }
+          env:
+            {{- include "swntq.backendEnv" $ | nindent 12 }}
+            - name: JOBS_ENABLED
+              value: {{ eq $role "worker" | quote }}
+          resources: {{ toYaml $cfg.resources | nindent 12 }}
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: management }
+            periodSeconds: 5
+            failureThreshold: 2
+          lifecycle:
+            # Let the gateway stop sending traffic before Spring starts its graceful shutdown.
+            preStop: { sleep: { seconds: 10 } }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "swntq.fullname" . }}-api
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "swntq.selector" (list . "api") | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "swntq.fullname" . }}-backend
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+{{- if .Values.api.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "swntq.fullname" . }}-api
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ include "swntq.fullname" . }}-api }
+  minReplicas: {{ .Values.api.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.api.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ .Values.api.autoscaling.targetCPUUtilizationPercentage }} }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies: [ { type: Percent, value: 100, periodSeconds: 30 } ]   # double quickly on a spike
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies: [ { type: Percent, value: 20, periodSeconds: 60 } ]    # shrink slowly
+{{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "swntq.fullname" . }}-api
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.api.pdb.minAvailable }}
+  selector:
+    matchLabels: {{- include "swntq.selector" (list . "api") | nindent 6 }}

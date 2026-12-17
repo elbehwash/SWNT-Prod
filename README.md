@@ -1,99 +1,104 @@
-# Swntq platform (SWNT-Prod)
+# SWNTQ
 
-Swntq lets small shops (restaurants, cafés, pharmacies, clothing stores) take
-payments straight from their customers' **Egypt Post accounts**: by QR code, by
-an approval request in the customer app, or by a payment link. Swntq holds no
-customer money: every payment is an Egypt Post debit, and Swntq keeps a
-double-entry ledger of every piastre so each day reconciles with Post.
+Payments platform for Egypt: a customer wallet app, a merchant POS app, and a backend that moves money through Egypt Post.
 
-This repository is the greenfield platform described in the Phase 3
-architecture (TypeScript services on Kubernetes in Swntq's own data centre).
-**Version 0.1** is the first runnable increment of the payment core.
+Technical design: https://claude.ai/artifact/JkfDaBRotSEK9b6jK49M6B
 
-## What is in 0.1
+## What is in this repository
 
-| Part              | Where                                                   | What it does                                                                                                                                 |
-| ----------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Money             | `packages/money`                                        | Whole-piastre amounts, exact half-up rounding, EGP parsing                                                                                   |
-| Fee engine        | `packages/fees`                                         | Editable, dated, versioned fee rules: Swntq fee, Egypt Post fee (own tiered rate or share), VAT, who pays                                    |
-| Ledger            | `packages/ledger`                                       | Double-entry, append-only journal in PostgreSQL; the database itself refuses unbalanced or edited entries                                    |
-| Egypt Post client | `packages/egypt-post`                                   | One interface for Post; XML client for the three operations Post has today, the four it lacks modelled as pending; circuit breaker           |
-| post-adapter      | `services/post-adapter`                                 | The only service with a route to Egypt Post (JSON inside, XML + mTLS outside, masked call log)                                               |
-| Post simulator    | `services/post-simulator`                               | Speaks Post's XML; also simulates the pending operations and failure cases (rejects, timeouts, late replies)                                 |
-| Payments API      | `services/payments`                                     | Merchants, customers, linked Post accounts, payments (QR, approval, link), refunds, idempotency, payouts, reconciliation, fee administration |
-| Deployment        | `deploy/helm/swntq`, `Dockerfile`, `docker-compose.yml` | Helm chart (HPA, PDB, network policies, migration job, optional CloudNativePG), one image per service                                        |
-| CI                | `.github/workflows/ci.yml`                              | Build, type-check, format, unit + database tests, Helm lint + schema validation, image builds                                                |
-
-Not in 0.1 (next increments): the Flutter customer and POS apps, the Next.js
-merchant and admin portals, ETA e-receipts (payment events are already in the
-outbox for it), KYC (ID scan and liveness), Keycloak and the APISIX gateway,
-Kafka/Temporal (the outbox and an in-process scheduler stand in), branches and
-staff, row-level security per merchant. See [docs/roadmap.md](docs/roadmap.md).
-
-## The MVP loop
-
-```mermaid
-sequenceDiagram
-    participant POS as Merchant (POS / API)
-    participant API as payments
-    participant C as Customer app
-    participant AD as post-adapter
-    participant P as Egypt Post
-    POS->>API: POST /v1/payments (amount, qr) + Idempotency-Key
-    API-->>POS: payment + QR payload, fees quoted
-    C->>API: lookup QR, confirm with PIN
-    API->>AD: execute (TrxId = payment id)
-    AD->>P: PaymentReq (XML)
-    P-->>AD: Status 0 + RefNum
-    AD-->>API: succeeded
-    API->>API: one transaction: status, ledger entry, outbox event
-    API-->>C: paid
-    Note over API,P: Daily: payouts (one credit per merchant) and reconciliation against Post's statement
-```
+| Folder | What it is |
+| --- | --- |
+| `backend/` | Kotlin + Spring Boot 4 API on PostgreSQL: ledger, sign-in, wallet, QR payments, settlement, Egypt Post adapter, point of sale (`pos/`: menu, tables, staff PINs, cashier sessions, orders, kitchen, refunds, app ordering, audit log) |
+| `apps/customer/` | Flutter app (Android + iOS): sign up, top up, scan and pay, history, order food from shops or a table QR. Arabic and English |
+| `apps/merchant/` | Flutter point of sale (Android, iOS tablets and web): floor plan and register, cash and SWNTQ QR payments, split bills, kitchen screen, cash drawer sessions, app orders, refunds, works offline. `lib/pos/backoffice/` is the back office (menu, tables, staff, settings, sales, audit) and is also the merchant website (`flutter build web`, open with `?view=office`) |
+| `apps/admin-console/` | Back-office web console for SWNTQ staff (React + TypeScript): Egypt Post and every later integration (on/off, sandbox/live, settings, encrypted keys, connection test, call log), fees, settlement, prefunding, two-admin approvals, audit log, staff. See `docs/admin-console.md` |
+| `packages/swntq_core/` | Shared Flutter code: API client, device signing key, sign-in and PIN screens, strings, theme, POS models and pricing (same rules as the server), offline queue, bundled Arabic font |
+| `infra/` | Docker Compose for local development |
+| `.github/workflows/` | CI: backend tests on PostgreSQL, Flutter analyze and tests |
+| `docs/egypt-post-api.md` | The interface specification Egypt Post builds to |
+| `docs/admin-console.md` | How the back-office console works: roles, approvals, keys, audit, adding an integration |
+| `swntq test cases.docx` | Test-case matrix (48 cases in 7 areas) |
 
 ## Run it locally
 
-Needs Node 22, pnpm 10 and PostgreSQL 16 (or Docker).
+Backend (needs Java 21 and PostgreSQL 16, or Docker):
 
 ```bash
-pnpm install
-pnpm build
-# tests: unit tests need nothing; database tests need a PostgreSQL superuser URL
-pnpm test:unit
-TEST_DATABASE_URL=postgres://user:pass@localhost:5432/postgres pnpm test:db
+cd infra && docker compose up -d postgres          # or use your own PostgreSQL with a database named swntq
+cd ../backend && SPRING_PROFILES_ACTIVE=dev DB_PASSWORD=postgres ./gradlew bootRun
+curl localhost:8080/actuator/health                 # {"status":"UP"}
 ```
 
-The whole stack with Docker: `docker compose up --build`, then follow
-[docs/api-walkthrough.md](docs/api-walkthrough.md) to create a merchant, sign a
-customer in, link their (simulated) Post accounts and pay.
+The `dev` profile uses the mock Egypt Post and shows the SMS code in the app, so no SMS provider is needed.
 
-## Rules the code enforces
+Back-office console: start the backend with `SWNTQ_CONSOLE_BOOTSTRAP_EMAIL=you@example.com SWNTQ_CONSOLE_BOOTSTRAP_PASSWORD=<12+ characters>`, then `cd apps/admin-console && npm ci && npm run dev` and open http://localhost:5173. The first sign-in sets a new password and an authenticator app.
 
-- Amounts are integers in piastres. No floating point touches money.
-- Every money-moving `POST` needs an `Idempotency-Key`; a replay returns the first answer.
-- A payment whose Egypt Post result is unknown (timeout) is **never executed again**.
-  It is resolved by status inquiry, or, only if Egypt Post agrees, by reversing the same transaction id.
-- The ledger is append-only and every entry balances; corrections are reversing entries.
-- Fee changes are new dated versions, approved by a second person; payments keep the version they used.
-- National IDs, phone numbers, Post account numbers and registration ids are encrypted (AES-256-GCM);
-  lookups use keyed hashes. Full account numbers never leave the service except to Egypt Post.
-- No credentials, addresses or real customer data from Egypt Post's test environment are in this repository.
-  The simulator generates synthetic data.
+Apps (needs Flutter 3.50+ and an Android emulator or a phone):
 
-## Documents
-
-- [docs/egypt-post-adapter.md](docs/egypt-post-adapter.md): the Post API contract, what is real and what is pending, assumptions to confirm
-- [docs/api-walkthrough.md](docs/api-walkthrough.md): the API end to end with curl
-- [docs/roadmap.md](docs/roadmap.md): what comes next and in what order
-- Design: Phase 1 discovery, Phase 2 MVP scope, Phase 3 architecture and Phase 4 payment method (Claude Docs in the project)
-
-## Clickable demo
-
-`demo/` holds a single-page, browser-only demo of the MVP loop (shop terminal, customer phone, back office).
-It runs the real fee and ledger code from `packages/` bundled into `demo/engine.js`; Egypt Post is simulated in the page.
-Rebuild the bundle after changing fees or ledger code:
-
-```sh
-npx -y esbuild@0.25.10 demo/src/engine.ts --bundle --format=iife --global-name=Swntq --target=es2020 \
-  --alias:@swntq/money=./packages/money/src/index.ts --outfile=demo/engine.js
+```bash
+cd apps/customer && flutter run      # the emulator reaches your computer at 10.0.2.2:8080
+cd apps/merchant && flutter run
+# a real phone or a server: flutter run --dart-define=API_BASE_URL=https://your-server
 ```
+
+Try the full loop: sign up in the merchant app, register a business, type an amount and press Charge. Sign up in the customer app, tap Top up and use the test button to simulate cash at a post office, tap Scan & pay and scan the QR (on an emulator, use the keyboard icon to paste the code). The merchant screen turns green when the payment lands.
+
+
+## Try it in a browser (demo)
+
+`infra/demo/build_demo.sh` builds both apps for the web with a built-in test backend
+(`--dart-define=DEMO=true`, see `packages/swntq_core/lib/src/demo/`) and puts them side by side on one
+page with a test script. No server or database is needed. Demo builds never talk to a real backend
+and must not be shipped to users.
+
+## Tests
+
+```bash
+cd backend && ./gradlew test                                  # needs a database named swntq_test
+cd packages/swntq_core && flutter test
+LIVE_API=http://localhost:8080 flutter test test/live_api_test.dart   # Dart client against a running backend
+cd apps/customer && flutter test; cd ../merchant && flutter test
+```
+
+## Egypt Post
+
+The integration follows the signed contract (11 Feb 2024) and Annex 2 (11 Feb 2026). The interface Egypt Post builds to is in [docs/egypt-post-api.md](docs/egypt-post-api.md).
+
+- **Top-up:** cash at any post office. The clerk looks the customer up by phone or national ID, takes the cash, and Egypt Post confirms it to SWNTQ (`/partner/egypt-post/v1/...`, HMAC-signed, idempotent). In debug builds the customer app has a button that plays the clerk.
+- **Pay:** from the SWNTQ balance, or straight from the customer's Egypt Post current account under a signed debit mandate.
+- **Fees:** versioned tables with effective dates (`/v1/admin/fees`). Egypt Post charges 0.07% + EGP 1, minimum EGP 6, per cash collection; the in-app debit fee is not agreed yet and is zero until it is. SWNTQ's merchant fee is 1.5%. There is no fee split.
+- **Settlement:** business dates skip Friday, Saturday and holidays. Each working-day morning SWNTQ pays merchants to their Egypt Post accounts and sends Egypt Post the report for the previous business date. On the value date (one working day later) it reconciles Egypt Post's statement, books what reached the bank, and queues every difference with a 3-working-day due date (`/v1/admin/settlement/exceptions`).
+- **Prefunding:** SWNTQ's Egypt Post account must hold one day of debits; a monitor raises alerts (`/v1/admin/treasury`).
+
+All calls to Egypt Post go through `EgyptPostGateway` (`backend/src/main/kotlin/com/swntq/rails`). The mock runs by default (`EGYPT_POST_MODE=mock`); implement `LiveEgyptPostGateway` when Egypt Post's endpoint exists.
+
+The mock has fixed test values:
+
+| Value | Result |
+| --- | --- |
+| Account number ending 0000 | Debit mandate pending |
+| Account number ending 1111 | Debit mandate rejected |
+| Account number ending 9999 | Account holds only EGP 10 |
+| Debit or transfer of EGP 13.13 | Declined |
+| Debit or transfer of EGP 99.99 | Egypt Post does not answer (timeout) |
+
+## Placeholders to replace before the pilot
+
+- Egypt Post's in-app debit fee and the tax on its fees: add fee rules once agreed.
+- SWNTQ's 1.5% merchant fee: a business decision.
+- Wallet limits per KYC tier (`swntq.limits`): must match the CBE limits Egypt Post applies.
+- Islamic holidays: add each year through `/v1/admin/calendar/holidays` when announced.
+- SMS sender (`LoggingSmsSender`): connect an Egyptian SMS gateway.
+- Device key: move key generation into the phone's secure hardware (StrongBox / Secure Enclave).
+- Live merchant events are per server; add Redis pub/sub when running more than one backend node.
+- Secrets (`JWT_SECRET`, `DATA_KEY`, `LOOKUP_PEPPER`, `EGYPT_POST_HMAC_SECRET`, database password) come from Vault in production, never from the repository.
+
+## Security rules in the code
+
+- Money is whole piastres in `BIGINT`, never floating point.
+- Every money movement is one balanced, append-only ledger entry; the database refuses edits and deletes.
+- Payments and top-ups carry an `Idempotency-Key` and are signed by a key held on the phone.
+- PIN is hashed with Argon2 and locks for 30 minutes after 5 wrong tries.
+- National ID numbers are stored only as a keyed hash (for branch lookup) and AES-GCM ciphertext.
+- Egypt Post's calls are verified by HMAC signature and timestamp, plus mutual TLS at the gateway.
+- Daily reconciliation matches every cash collection, in-app debit and merchant transfer against Egypt Post's statement.

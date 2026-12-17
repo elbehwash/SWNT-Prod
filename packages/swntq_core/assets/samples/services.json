@@ -1,0 +1,102 @@
+{
+ "categories": [
+  {
+   "name": "Hair",
+   "color": "#8E24AA",
+   "products": [
+    {
+     "name": "Haircut",
+     "price": 15000,
+     "kind": "SERVICE",
+     "durationMinutes": 30,
+     "station": "NONE"
+    },
+    {
+     "name": "Haircut and beard",
+     "price": 22000,
+     "kind": "SERVICE",
+     "durationMinutes": 45,
+     "station": "NONE"
+    },
+    {
+     "name": "Kids haircut",
+     "price": 10000,
+     "kind": "SERVICE",
+     "durationMinutes": 20,
+     "station": "NONE"
+    },
+    {
+     "name": "Hair colour",
+     "price": 45000,
+     "kind": "SERVICE",
+     "durationMinutes": 90,
+     "station": "NONE"
+    }
+   ]
+  },
+  {
+   "name": "Beard and face",
+   "color": "#00897B",
+   "products": [
+    {
+     "name": "Beard trim",
+     "price": 8000,
+     "kind": "SERVICE",
+     "durationMinutes": 15,
+     "station": "NONE"
+    },
+    {
+     "name": "Hot towel shave",
+     "price": 12000,
+     "kind": "SERVICE",
+     "durationMinutes": 30,
+     "station": "NONE"
+    },
+    {
+     "name": "Facial cleansing",
+     "price": 35000,
+     "kind": "SERVICE",
+     "durationMinutes": 60,
+     "station": "NONE"
+    }
+   ]
+  },
+  {
+   "name": "Products",
+   "color": "#546E7A",
+   "products": [
+    {
+     "name": "Hair wax 100 ml",
+     "price": 18000,
+     "station": "NONE",
+     "barcode": "6220001000661",
+     "trackStock": true,
+     "stockQty": 10,
+     "reorderLevel": 3
+    },
+    {
+     "name": "Beard oil 30 ml",
+     "price": 22000,
+     "station": "NONE",
+     "barcode": "6220001000678",
+     "trackStock": true,
+     "stockQty": 6,
+     "reorderLevel": 2
+    }
+   ]
+  }
+ ],
+ "staff": [
+  {
+   "name": "Karim",
+   "role": "CASHIER",
+   "bookable": true
+  },
+  {
+   "name": "Youssef",
+   "role": "WAITER",
+   "bookable": true
+  }
+ ],
+ "type": "SERVICES"
+}

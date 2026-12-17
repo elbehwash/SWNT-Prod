@@ -1,0 +1,56 @@
+# Production on SWNTQ's own servers. Images by digest only (set by the release pipeline).
+global:
+  environment: prod
+  imageRegistry: registry.swntq.internal
+  # Kubernetes nodes are Proxmox VMs. Each VM is labelled with the Proxmox host it runs on, so two replicas never
+  # share a physical host (labels set in the install guide: swntq.com/proxmox-host, swntq.com/rack, and
+  # topology.kubernetes.io/zone = Proxmox host, which the Proxmox CSI driver needs).
+  topologyKey: swntq.com/proxmox-host
+backend:
+  egyptPost:
+    mode: live
+    baseUrl: ""                # filled in when Egypt Post provides the private-link endpoint
+    cidrs: []                  # Egypt Post endpoint addresses
+gateway:
+  proxyProtocol: true          # HAProxy in front sends the PROXY protocol
+  hostnames:
+    api: api.swntq.example     # set to your domain
+    web: office.swntq.example
+  # partner.allowedCIDRs (Egypt Post's source addresses) must be set in values-site.yaml; the install stops without it.
+console:
+  hostname: admin.swntq.internal   # internal DNS only, pointing at the internal gateway address 10.20.41.2
+  replicas: 2
+  gateway:
+    tls:
+      secretName: swntq-admin-tls  # certificate from your internal CA, created in install Stage 6
+  # Staff office VLAN and staff VPN only (set to your real ranges in values-site.yaml).
+  allowedCIDRs:
+    - 10.20.80.0/24
+    - 10.99.0.0/24
+postgres:
+  nodeSelector: { swntq.com/role: database }
+  tolerations:
+    - { key: swntq.com/database, operator: Equal, value: "true", effect: NoSchedule }
+  storage:
+    storageClass: nvme-local
+  walStorage:
+    storageClass: nvme-local
+  backup:
+    enabled: true
+    destinationPath: s3://swntq-pg-backups/prod/
+    endpointURL: https://s3.backup.swntq.internal   # Ceph RGW on the storage hosts (separate from the database hosts)
+    endpointCA: { name: swntq-internal-ca, key: ca.crt }
+    encryption: AES256
+    networkPeers:
+      - ipBlock: { cidr: 10.20.30.0/24 }   # storage VLAN: set to the real range in step 7
+redis:
+  # Pilot: one Valkey pod. It only holds rate-limit counters, and the backend falls back to per-pod counting if it
+  # is down. Move to a replicated Valkey (mode: external) before public launch.
+  mode: embedded
+kafka:
+  mode: external
+  external:
+    # Strimzi, 3 brokers (deploy/platform/kafka.yaml). Plain listener inside the cluster, limited by network policy;
+    # encrypted once the service mesh (security step) is in.
+    bootstrap: swntq-kafka-bootstrap.kafka.svc:9092
+    namespace: kafka

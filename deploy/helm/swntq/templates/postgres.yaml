@@ -1,0 +1,120 @@
+{{- if eq .Values.postgres.mode "cnpg" }}
+{{- $pg := .Values.postgres }}
+# CloudNativePG: one primary, synchronous standbys on other racks, automatic failover.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "swntq.pgCluster" . }}
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  instances: {{ $pg.instances }}
+  imageName: {{ $pg.imageName }}
+  postgresUID: {{ $pg.uid }}
+  postgresGID: {{ $pg.uid }}
+  primaryUpdateStrategy: unsupervised
+  enableSuperuserAccess: false
+  bootstrap:
+    {{- if $pg.recovery.enabled }}
+    {{- if not $pg.backup.serverName }}
+    {{- fail "postgres.recovery needs postgres.backup.serverName set to a new name, so the restored cluster files its own backups apart from the ones it was restored from" }}
+    {{- end }}
+    {{- if eq $pg.backup.serverName $pg.recovery.sourceServerName }}
+    {{- fail "postgres.backup.serverName must differ from postgres.recovery.sourceServerName" }}
+    {{- end }}
+    recovery:
+      source: origin
+      database: swntq
+      owner: swntq
+      {{- with $pg.recovery.targetTime }}
+      recoveryTarget: { targetTime: {{ . | quote }} }
+      {{- end }}
+    {{- else }}
+    initdb: { database: swntq, owner: swntq, dataChecksums: true }
+    {{- end }}
+  {{- if $pg.recovery.enabled }}
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: {{ include "swntq.pgCluster" . }}-backup
+          serverName: {{ $pg.recovery.sourceServerName }}
+  {{- end }}
+  {{- if $pg.backup.enabled }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ include "swntq.pgCluster" . }}-backup
+        {{- with $pg.backup.serverName }}
+        serverName: {{ . }}
+        {{- end }}
+  {{- end }}
+  postgresql:
+    parameters:
+      {{- toYaml $pg.parameters | nindent 6 }}
+      {{- if $pg.backup.enabled }}
+      archive_timeout: {{ $pg.backup.archiveTimeout | quote }}
+      {{- end }}
+    {{- if and $pg.synchronous.enabled (gt (int $pg.instances) 1) }}
+    synchronous:
+      method: any
+      number: {{ $pg.synchronous.number }}
+      dataDurability: required
+    {{- end }}
+  storage:
+    size: {{ $pg.storage.size }}
+    {{- with $pg.storage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  walStorage:
+    size: {{ $pg.walStorage.size }}
+    {{- with $pg.walStorage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  resources: {{- toYaml $pg.resources | nindent 4 }}
+  {{- if include "swntq.leastPrivilege" . }}
+  # Runtime role for the app: rows only. Privileges are granted by the migrations (afterMigrate.sql).
+  managed:
+    roles:
+      - name: {{ $pg.runtimeRole.name }}
+        ensure: present
+        login: true
+        inherit: true
+        connectionLimit: -1
+        passwordSecret: { name: {{ include "swntq.runtimeSecret" . }} }
+  {{- end }}
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: {{ .Values.global.topologyKey }}
+    podAntiAffinityType: {{ if eq .Values.global.environment "prod" }}required{{ else }}preferred{{ end }}
+    {{- with $pg.nodeSelector }}
+    nodeSelector: {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $pg.tolerations }}
+    tolerations: {{- toYaml . | nindent 6 }}
+    {{- end }}
+  inheritedMetadata:
+    labels:
+      swntq.com/database: "true"
+{{- if $pg.pooler.enabled }}
+{{- range $type := list "rw" "ro" }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: {{ include "swntq.pgCluster" $ }}-pooler-{{ $type }}
+  labels: {{- include "swntq.labels" $ | nindent 4 }}
+spec:
+  cluster: { name: {{ include "swntq.pgCluster" $ }} }
+  instances: {{ $pg.pooler.instances }}
+  type: {{ $type }}
+  pgbouncer:
+    poolMode: transaction
+    parameters:
+      default_pool_size: {{ $pg.pooler.defaultPoolSize | quote }}
+      max_client_conn: {{ $pg.pooler.maxClientConn | quote }}
+      max_prepared_statements: "200"
+{{- end }}
+{{- end }}
+{{- end }}

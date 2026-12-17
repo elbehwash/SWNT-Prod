@@ -1,0 +1,347 @@
+{
+ "categories": [
+  {
+   "name": "Pain and fever",
+   "color": "#E53935",
+   "products": [
+    {
+     "name": "Paracetamol 500 mg",
+     "price": 0,
+     "station": "NONE",
+     "barcode": "6220001000142",
+     "trackStock": true,
+     "trackBatches": true,
+     "needsPrescription": false,
+     "reorderLevel": 6,
+     "options": [
+      {
+       "id": "pack",
+       "name": "Pack",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "strip",
+         "name": "Strip",
+         "price": 1500,
+         "units": 1
+        },
+        {
+         "id": "box",
+         "name": "Box (3 strips)",
+         "price": 4200,
+         "units": 3
+        }
+       ]
+      }
+     ],
+     "online": true,
+     "batches": [
+      {
+       "batchNo": "PC2411",
+       "expiresInDays": 25,
+       "qty": 6
+      },
+      {
+       "batchNo": "PC2503",
+       "expiresInDays": 420,
+       "qty": 30
+      }
+     ]
+    },
+    {
+     "name": "Ibuprofen 400 mg",
+     "price": 0,
+     "station": "NONE",
+     "barcode": "6220001000159",
+     "trackStock": true,
+     "trackBatches": true,
+     "needsPrescription": false,
+     "reorderLevel": 6,
+     "options": [
+      {
+       "id": "pack",
+       "name": "Pack",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "strip",
+         "name": "Strip",
+         "price": 2200,
+         "units": 1
+        },
+        {
+         "id": "box",
+         "name": "Box (3 strips)",
+         "price": 6000,
+         "units": 3
+        }
+       ]
+      }
+     ],
+     "online": true,
+     "batches": [
+      {
+       "batchNo": "IB2502",
+       "expiresInDays": 300,
+       "qty": 18
+      }
+     ]
+    },
+    {
+     "name": "Cold and flu tablets",
+     "price": 0,
+     "station": "NONE",
+     "barcode": "6220001000166",
+     "trackStock": true,
+     "trackBatches": true,
+     "needsPrescription": false,
+     "reorderLevel": 6,
+     "options": [
+      {
+       "id": "pack",
+       "name": "Pack",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "strip",
+         "name": "Strip",
+         "price": 2800,
+         "units": 1
+        },
+        {
+         "id": "box",
+         "name": "Box (2 strips)",
+         "price": 5400,
+         "units": 2
+        }
+       ]
+      }
+     ],
+     "online": true,
+     "batches": [
+      {
+       "batchNo": "CF2409",
+       "expiresInDays": -5,
+       "qty": 4
+      },
+      {
+       "batchNo": "CF2506",
+       "expiresInDays": 380,
+       "qty": 20
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Prescription",
+   "color": "#5E35B1",
+   "products": [
+    {
+     "name": "Amoxicillin 500 mg",
+     "price": 0,
+     "station": "NONE",
+     "barcode": "6220001000173",
+     "trackStock": true,
+     "trackBatches": true,
+     "needsPrescription": true,
+     "reorderLevel": 6,
+     "options": [
+      {
+       "id": "pack",
+       "name": "Pack",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "strip",
+         "name": "Strip",
+         "price": 3500,
+         "units": 1
+        },
+        {
+         "id": "box",
+         "name": "Box (2 strips)",
+         "price": 6800,
+         "units": 2
+        }
+       ]
+      }
+     ],
+     "online": false,
+     "batches": [
+      {
+       "batchNo": "AX2504",
+       "expiresInDays": 250,
+       "qty": 16
+      }
+     ]
+    },
+    {
+     "name": "Metformin 850 mg",
+     "price": 0,
+     "station": "NONE",
+     "barcode": "6220001000180",
+     "trackStock": true,
+     "trackBatches": true,
+     "needsPrescription": true,
+     "reorderLevel": 6,
+     "options": [
+      {
+       "id": "pack",
+       "name": "Pack",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "strip",
+         "name": "Strip",
+         "price": 1800,
+         "units": 1
+        },
+        {
+         "id": "box",
+         "name": "Box (3 strips)",
+         "price": 5100,
+         "units": 3
+        }
+       ]
+      }
+     ],
+     "online": false,
+     "batches": [
+      {
+       "batchNo": "MF2505",
+       "expiresInDays": 500,
+       "qty": 24
+      }
+     ]
+    },
+    {
+     "name": "Amlodipine 5 mg",
+     "price": 0,
+     "station": "NONE",
+     "barcode": "6220001000197",
+     "trackStock": true,
+     "trackBatches": true,
+     "needsPrescription": true,
+     "reorderLevel": 6,
+     "options": [
+      {
+       "id": "pack",
+       "name": "Pack",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "strip",
+         "name": "Strip",
+         "price": 2400,
+         "units": 1
+        },
+        {
+         "id": "box",
+         "name": "Box (3 strips)",
+         "price": 6900,
+         "units": 3
+        }
+       ]
+      }
+     ],
+     "online": false,
+     "batches": [
+      {
+       "batchNo": "AM2503",
+       "expiresInDays": 45,
+       "qty": 9
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Vitamins",
+   "color": "#43A047",
+   "products": [
+    {
+     "name": "Vitamin C 1000 mg effervescent",
+     "price": 9500,
+     "station": "NONE",
+     "barcode": "6220001000203",
+     "trackStock": true,
+     "trackBatches": true,
+     "reorderLevel": 4,
+     "batches": [
+      {
+       "batchNo": "VC2507",
+       "expiresInDays": 600,
+       "qty": 15
+      }
+     ]
+    },
+    {
+     "name": "Vitamin D3 drops",
+     "price": 12000,
+     "station": "NONE",
+     "barcode": "6220001000210",
+     "trackStock": true,
+     "trackBatches": true,
+     "reorderLevel": 3,
+     "batches": [
+      {
+       "batchNo": "VD2502",
+       "expiresInDays": 200,
+       "qty": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Baby and personal care",
+   "color": "#00ACC1",
+   "products": [
+    {
+     "name": "Baby diapers size 3 (40)",
+     "price": 32000,
+     "station": "NONE",
+     "barcode": "6220001000227",
+     "trackStock": true,
+     "stockQty": 10,
+     "reorderLevel": 4
+    },
+    {
+     "name": "Hand sanitiser 250 ml",
+     "price": 6500,
+     "station": "NONE",
+     "barcode": "6220001000234",
+     "trackStock": true,
+     "stockQty": 25,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Sunscreen SPF 50",
+     "price": 28500,
+     "station": "NONE",
+     "barcode": "6220001000241",
+     "trackStock": true,
+     "stockQty": 6,
+     "reorderLevel": 3
+    },
+    {
+     "name": "Toothpaste 100 ml",
+     "price": 4500,
+     "station": "NONE",
+     "barcode": "6220001000258",
+     "trackStock": true,
+     "stockQty": 30,
+     "reorderLevel": 5
+    }
+   ]
+  }
+ ],
+ "type": "PHARMACY"
+}

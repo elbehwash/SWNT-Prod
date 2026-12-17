@@ -1,0 +1,29 @@
+# Fixed addresses for Services of type LoadBalancer on the Kubernetes VLAN. The public gateway takes 10.20.41.1,
+# the internal (staff console) gateway 10.20.41.2.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata: { name: services, namespace: metallb-system }
+spec:
+  addresses: ["10.20.41.0/28"]
+  autoAssign: false            # every address is asked for by name
+---
+# BGP: each node peers with the two top-of-rack switches (example AS numbers).
+apiVersion: metallb.io/v1beta2
+kind: BGPPeer
+metadata: { name: tor-a, namespace: metallb-system }
+spec: { myASN: 64601, peerASN: 64600, peerAddress: 10.20.40.2 }
+---
+apiVersion: metallb.io/v1beta2
+kind: BGPPeer
+metadata: { name: tor-b, namespace: metallb-system }
+spec: { myASN: 64601, peerASN: 64600, peerAddress: 10.20.40.3 }
+---
+apiVersion: metallb.io/v1beta1
+kind: BGPAdvertisement
+metadata: { name: services, namespace: metallb-system }
+spec: { ipAddressPools: [services] }
+# --- Without BGP: delete the three objects above and use L2 instead ---
+# apiVersion: metallb.io/v1beta1
+# kind: L2Advertisement
+# metadata: { name: services, namespace: metallb-system }
+# spec: { ipAddressPools: [services] }

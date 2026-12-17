@@ -1,0 +1,39 @@
+# Staging: same shape as production at a smaller size, mock or Egypt Post test endpoint, real secrets from Vault.
+global:
+  environment: staging
+backend:
+  egyptPost:
+    mode: mock                 # switch to live with Egypt Post's test endpoint once they provide one
+api:
+  replicas: 2
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 10
+  pdb:
+    minAvailable: 1
+gateway:
+  hostnames:
+    api: api.staging.swntq.example
+    web: office.staging.swntq.example
+console:
+  hostname: admin.staging.swntq.internal
+postgres:
+  storage: { size: 50Gi }
+  walStorage: { size: 10Gi }
+  resources:
+    requests: { cpu: "1", memory: 4Gi }
+    limits: { memory: 4Gi }
+  parameters:
+    shared_buffers: 1GB
+    effective_cache_size: 3GB
+redis:
+  mode: embedded
+kafka:
+  mode: embedded
+  replicas: 3
+  backup:
+    enabled: true
+    destinationPath: s3://swntq-pg-backups/staging/
+    endpointURL: https://s3.backup.swntq.internal
+    endpointCA: { name: swntq-internal-ca, key: ca.crt }
+    retentionPolicy: 14d

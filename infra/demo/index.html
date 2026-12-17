@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWNTQ app demo</title>
+<meta name="claude:search" content="A working browser demo of the SWNTQ customer app and the restaurant point of sale (register, kitchen screen, back office), side by side. Testers set up a menu and tables, take dine-in orders, pay by cash or SWNTQ QR, order from the customer app, refund and close the drawer, following a step-by-step test script. Also includes the SWNTQ staff back-office console for Egypt Post and other integrations: settings, keys, approvals, call log and audit. Built-in test backend, no install.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111418,#e8ebf5);--muted:light-dark(#4a5260,#a9b0c2);--zone:light-dark(#f2f3f5,#1c1e21);--line:light-dark(#d5d9de,#34373c);--brand:light-dark(#c2570c,#f47820);--accent:#f47820;--head:#1c1e21}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;margin:0}
+header{background:var(--head);color:#fff;border-bottom:4px solid var(--accent)}
+header img{height:56px;display:block}
+.brand{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.bar{max-width:1560px;margin:auto;padding:18px 20px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+header h1{font-size:clamp(24px,4vw,36px)}
+header p{margin:4px 0 0;opacity:.9}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid #fff;background:transparent;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#111315}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main{max-width:1560px;margin:auto;padding:20px;display:grid;grid-template-columns:380px minmax(0,1fr);gap:24px;align-items:start}
+.phone h2{font-size:18px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.phone h2 span{font:400 14px Inter,sans-serif;color:var(--muted)}
+.frame{border:10px solid #1b1f24;border-radius:34px;overflow:hidden;background:#fff;height:min(780px,82vh);box-shadow:0 10px 30px rgb(0 0 0 / .18)}
+iframe{display:block;width:100%;height:100%;border:0}
+.script{background:var(--zone);border-radius:16px;padding:20px;border:1px solid var(--line)}
+.script h2{font-size:22px;margin-bottom:12px}
+.script h3{font-size:16px;margin:20px 0 8px}
+ol{margin:0;padding-inline-start:22px}
+li{margin-bottom:8px}
+b.who{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;color:#fff;margin-inline-end:6px;vertical-align:1px}
+.c{background:#f47820;color:#111315}.m{background:#4a5059}
+code{font-family:ui-monospace,Menlo,monospace;font-size:14px;background:light-dark(#fff,#0a0d18);border:1px solid var(--line);padding:0 5px;border-radius:5px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted)}
+.note{font-size:13px;color:var(--muted);margin-top:14px}
+.script,.console{grid-column:1/-1}
+.console h2{font-size:18px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.console h2 span{font:400 14px Inter,sans-serif;color:var(--muted)}.console h2 a{color:var(--brand)}
+.frame.wide{border-width:6px;border-radius:14px;height:min(820px,88vh)}
+.tablet .frame{border-radius:22px;height:min(820px,86vh)}
+.views{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.views button{border-color:var(--brand);color:var(--brand);min-height:38px;padding:0 12px;font-size:14px}
+.views button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#111315}
+.views a{align-self:center;font-size:14px;color:var(--brand);margin-inline-start:auto}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:8px 28px}
+details{margin-top:18px}summary{cursor:pointer;font-weight:600}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.frame{height:720px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><img src="logo.png" alt="SWNTQ"><div><h1>App demo</h1><p>The customer app and the shop's point of sale (restaurants, cafés, grocery, pharmacies, retail and services), running side by side on a built-in test backend.</p></div></div>
+  <div class="tools" role="group" aria-label="Language and reset">
+    <button id="en" aria-pressed="true">English</button>
+    <button id="ar" aria-pressed="false">العربية</button>
+    <button id="reset">Start over</button>
+  </div>
+</div></header>
+<main>
+  <section class="phone"><h2>Customer app <span>SWNTQ</span></h2><div class="frame"><iframe id="cust" title="Customer app" src="customer/index.html?lang=en"></iframe></div></section>
+  <section class="phone tablet">
+    <h2>Shop tablet <span>SWNTQ Business</span></h2>
+    <div class="views" role="group" aria-label="Open the tablet on">
+      <button data-view="" aria-pressed="true">Register</button>
+      <button data-view="orders" aria-pressed="false">Orders</button>
+      <button data-view="kitchen" aria-pressed="false">Kitchen screen</button>
+      <button data-view="calendar" aria-pressed="false">Calendar</button>
+      <button data-view="office" aria-pressed="false">Back office</button>
+      <a id="site" href="merchant/index.html?view=office&amp;lang=en" target="_blank" rel="noopener">Open the back office as a full website ↗</a>
+    </div>
+    <div class="frame"><iframe id="merch" title="Shop point of sale" src="merchant/index.html?lang=en"></iframe></div>
+  </section>
+  <section class="console">
+    <h2>Back-office console <span>SWNTQ staff · <a href="console/index.html" target="_blank" rel="noopener">open full screen</a></span></h2>
+    <div class="frame wide"><iframe id="console" title="SWNTQ back-office console" src="console/index.html"></iframe></div>
+  </section>
+  <section class="script">
+    <h2>Test script</h2>
+    <div class="cols">
+    <div>
+    <h3>1. Set up the restaurant</h3>
+    <ol>
+      <li><b class="who m">Shop</b>Mobile <code>01012345678</code>, Send code, test code <code>123456</code>, a name, then a PIN such as <code>482915</code> twice.</li>
+      <li><b class="who m">Shop</b>Register the business, for example <code>Abou Tarek Grill</code>, Restaurant.</li>
+      <li><b class="who m">Shop</b>Set your POS PIN, for example <code>2580</code>. Managers use it to approve voids, refunds and big discounts.</li>
+      <li><b class="who m">Shop</b>Tap "Load the sample menu and tables": 13 dishes with sizes and extras, and two floors of tables.</li>
+    </ol>
+    <h3>2. Dine-in at the register</h3>
+    <ol>
+      <li><b class="who m">Shop</b>Cash drawer › Open session with <code>500</code> in the drawer.</li>
+      <li><b class="who m">Shop</b>Register › table <b>3</b>. Tap Koshari, pick Large, Add. Tap Ta'ameya twice. Tap Send: the order goes to the kitchen.</li>
+      <li><b class="who m">Shop</b>Switch the tablet to Kitchen screen: tap Start, then Ready. Table 3 turns blue on the floor plan.</li>
+      <li><b class="who m">Shop</b>Back on table 3, add a Mint tea and Send again: the kitchen gets it as round 2.</li>
+      <li><b class="who m">Shop</b>Pay › Cash › EGP 200 › Take cash. The change and the receipt appear.</li>
+    </ol>
+    <h3>3. Pay at the table with the SWNTQ app</h3>
+    <ol>
+      <li><b class="who c">Customer</b>Sign up with <code>01198765432</code>, code <code>123456</code>, a PIN. Top up <code>500</code> with "Test: simulate a post-office top-up".</li>
+      <li><b class="who m">Shop</b>Table <b>2</b> › Kofta sandwich › Pay › SWNTQ app › Show QR.</li>
+      <li><b class="who c">Customer</b>Scan &amp; pay › pick the Payment request › Pay › PIN. The tablet shows Paid with the receipt.</li>
+      <li><b class="who m">Shop</b>Pay can also split a bill equally by guests, or part cash and part SWNTQ.</li>
+    </ol>
+    </div>
+    <div>
+    <h3>4. Order from the customer app</h3>
+    <ol>
+      <li><b class="who m">Shop</b>Back office › Settings › turn on "Take orders from the app" › Save.</li>
+      <li><b class="who c">Customer</b>Shops › Abou Tarek Grill › add dishes › View order › Place order and pay › PIN.</li>
+      <li><b class="who m">Shop</b>Orders shows the new app order with a 5-minute countdown. Tap Accept. It appears on the Kitchen screen.</li>
+      <li><b class="who m">Shop</b>Kitchen: Start, then Ready. <b class="who c">Customer</b>The order screen moves to "Ready for pickup".</li>
+      <li><b class="who c">Customer</b>Order from a table: Scan &amp; pay › "Table 5 QR" (stands in for the QR printed on the table). The order goes to table 5.</li>
+      <li>If the shop rejects, or doesn't accept in 5 minutes, the customer's money comes back automatically.</li>
+    </ol>
+    <h3>5. Back office (also the merchant website)</h3>
+    <ol>
+      <li><b class="who m">Shop</b>Menu: add a product with a size group and extras; switch a dish to Sold out and see it greyed out in the customer app.</li>
+      <li><b class="who m">Shop</b>Tables: drag tables, add one, tap a table to see its printable QR code.</li>
+      <li><b class="who m">Shop</b>Staff: add a cashier with PIN <code>4826</code> (simple PINs like 1111 are refused). Tap the name chip at the top right, sign in as the cashier, open a table and remove an item already sent to the kitchen: it asks for the manager PIN (<code>2580</code>).</li>
+      <li><b class="who m">Shop</b>Orders › open a paid order › Refund (to the SWNTQ wallet or cash from the drawer).</li>
+      <li><b class="who m">Shop</b>Cash drawer › Close session: count the cash; a difference needs a note. You get the Z report.</li>
+      <li><b class="who m">Shop</b>Sales report, session history, and the audit log with "Check integrity".</li>
+    </ol>
+    <h3>6. Other kinds of business</h3>
+    <p>To try another type, tap "Start over" at the top (or ⋮ › Sign out on the tablet) and register a new business with another mobile number, such as <code>01012340001</code>. Choosing the type loads the right register and sample catalog. Each sale needs an open cash drawer.</p>
+    <ol>
+      <li><b class="who m">Grocery</b>Register opens on a counter sale (no tables). Type the scale label <code>2000104007504</code> in the search box and press Enter: 0.750 kg of bananas. Or tap the scan icon and pick a code. Pay, then Back office › Stock: bananas and butter show as low stock, and History shows the sale.</li>
+      <li><b class="who m">Pharmacy</b>Amoxicillin has an Rx tag: enter the prescription number and pick Strip or Box. Back office › Stock › Expiring soon shows batches by expiry date; the oldest sells first, expired batches never sell. Receive stock asks for the batch number and expiry date.</li>
+      <li><b class="who m">Retail</b>Cotton T-shirt: pick size and colour; S · Navy is out of stock and greyed out. Each size and colour has its own barcode and stock (Back office › Products › Cotton T-shirt). Orders › Refund can go to Store credit, which pays for the exchange.</li>
+      <li><b class="who m">Café</b>Counter sales with order numbers; Send goes to the Bar screen. Hold keeps a sale aside while you serve the next customer.</li>
+      <li><b class="who m">Services</b>Back office › Settings › turn on "Take orders from the app" › Save. <b class="who c">Customer</b>Shops › the barber › Haircut › Book: pick a day, Karim or Youssef, and a time. <b class="who m">Shop</b>Calendar shows the booking; Check out turns it into a bill paid after the visit. New appointment books a walk-in.</li>
+      <li><b class="who c">Customer</b>Shops can be filtered by type, and booking can be cancelled from "Your bookings".</li>
+    </ol>
+    </div>
+    </div>
+    <details>
+      <summary>Wallet, Egypt Post and settlement tests (from the first demo)</summary>
+      <ol>
+        <li><b class="who m">Shop</b>Wallet › Quick charge: type an amount and tap Charge; the customer pays it with Scan &amp; pay.</li>
+        <li><b class="who m">Shop</b>Wallet: link national ID <code>28501011234567</code> and account <code>5555666677</code>, then "Demo: run next-day settlement now".</li>
+        <li><b class="who c">Customer</b>Link an Egypt Post account: national ID <code>29001011234567</code>, account <code>1234567890</code> (starts with EGP 5,000), then pay from it.</li>
+      </ol>
+      <table>
+        <thead><tr><th>Try this</th><th>What happens</th></tr></thead>
+        <tbody>
+          <tr><td>Pay <code>13.13</code> from the Egypt Post account</td><td>Egypt Post declines</td></tr>
+          <tr><td>Pay <code>99.99</code> from the Egypt Post account</td><td>Egypt Post doesn't answer; error after 3 seconds</td></tr>
+          <tr><td>Account number ending <code>0000</code> / <code>1111</code> / <code>9999</code></td><td>Debit authorization pending / rejected / only EGP 10 in the account</td></tr>
+          <tr><td>Wrong PIN 5 times</td><td>Payments locked for 30 minutes</td></tr>
+          <tr><td>Wrong POS PIN 5 times</td><td>That staff member is locked for 15 minutes</td></tr>
+        </tbody>
+      </table>
+    </details>
+    <h3>7. Back-office console (Egypt Post and other integrations)</h3>
+    <p>For SWNTQ staff, not shops or customers. Demo accounts use password <code>Demo-Console-2026</code> and authenticator code <code>123456</code>; tap a name on the sign-in card to fill them in. The console has its own demo data (it does not see the payments made in the apps above).</p>
+    <ol>
+      <li><b class="who m">Staff</b>Sign in as <b>Amr</b> (admin). Overview shows Egypt Post up on the sandbox mock, with the last 24 hours of calls, and ETA e-receipts switched off.</li>
+      <li><b class="who m">Staff</b>Egypt Post › Run test: both steps pass. Call log: open a row to see the request and answer, with account and phone numbers masked.</li>
+      <li><b class="who m">Staff</b>Settings › Sandbox: change Timeout to <code>2500</code> and Save. It applies at once. Switch to Live, set API base URL <code>https://api.egyptpost.example</code>, give a reason and Send for approval.</li>
+      <li><b class="who m">Staff</b>Approvals: the change waits, and Amr cannot approve his own. Sign out, sign in as <b>Mona</b>, Approvals › Approve and apply. Settings › Live now shows the URL.</li>
+      <li><b class="who m">Staff</b>Keys › Sandbox › Rotate "Egypt Post to SWNTQ" with any 32+ characters: the old key stays valid for 24 hours and only its fingerprint is shown. Try Overview › Use live…: refused until the live keys are set.</li>
+      <li><b class="who m">Staff</b>Overview › Switch off: stops Egypt Post at once with no second admin (incident stop). Switch it back on.</li>
+      <li><b class="who m">Staff</b>Fees, Settlement (close the open difference) and Prefund. Audit log › Check the chain. Staff › Add a person: you get a one-time password; sign in with it to see the authenticator set-up with its QR code.</li>
+      <li><b class="who m">Staff</b>Sign in as <b>Salma</b> (viewer): everything is visible, nothing can be changed.</li>
+    </ol>
+    <p class="note">Test data only. Everything stays in this browser; "Start over" clears it. The real system runs on SWNTQ's server and Egypt Post's API; this demo imitates both. The tablet works offline too: orders and cash payments taken without a connection are sent when it's back.</p>
+  </section>
+</main>
+<script>
+{
+  const cust = document.getElementById('cust'), merch = document.getElementById('merch'), site = document.getElementById('site');
+  const btn = {en: document.getElementById('en'), ar: document.getElementById('ar')};
+  const views = [...document.querySelectorAll('.views button')];
+  let lang = 'en', view = '';
+  try { lang = localStorage.getItem('swntq.demo.lang') || 'en'; } catch (e) {}
+  const merchUrl = () => 'merchant/index.html?lang=' + lang + (view ? '&view=' + view : '');
+  const load = () => {
+    cust.src = 'customer/index.html?lang=' + lang;
+    merch.src = merchUrl();
+    site.href = 'merchant/index.html?view=office&lang=' + lang;
+    document.getElementById('console').src = 'console/index.html';
+    for (const k in btn) btn[k].setAttribute('aria-pressed', String(k === lang));
+  };
+  for (const b of views) b.addEventListener('click', () => {
+    view = b.dataset.view;
+    for (const o of views) o.setAttribute('aria-pressed', String(o === b));
+    merch.src = merchUrl();
+  });
+  for (const k in btn) btn[k].addEventListener('click', () => {
+    lang = k;
+    try { localStorage.setItem('swntq.demo.lang', k); } catch (e) {}
+    load();
+  });
+  document.getElementById('reset').addEventListener('click', () => {
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith('swntq.demo') && k !== 'swntq.demo.lang').forEach(k => localStorage.removeItem(k));
+    } catch (e) {}
+    load();
+  });
+  if (lang !== 'en') load();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# Add on top of values-dev.yaml for a load test: one client address creates hundreds of users and pays at
+# hundreds per second, which the production limits would (rightly) refuse.
+backend:
+  rateLimits:
+    RL_ANON_PER_MIN: 1000000
+    RL_USER_PER_MIN: 1000000
+    RL_PAY_PER_MIN: 1000000
+    RL_OTP_IP_HOUR: 1000000
+gateway:
+  rateLimit:
+    requestsPerSecondPerIP: 100000

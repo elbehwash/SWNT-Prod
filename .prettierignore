@@ -1,5 +1,0 @@
-pnpm-lock.yaml
-deploy/helm/**/templates/
-dist/
-demo/engine.js
-demo/index.html

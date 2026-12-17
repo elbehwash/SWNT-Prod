@@ -1,0 +1,78 @@
+# Proof of concept on ONE machine (k3s). Use with:  -f values-poc.yaml  (see deploy/poc/README.md)
+# One copy of everything, small sizes, no Kafka (merchant screens get events in-process), throwaway secrets,
+# Egypt Post mock, plain HTTP. Never use for real customers or real money.
+global:
+  environment: poc
+image:
+  repository: swntq/backend
+  tag: poc
+  pullPolicy: Never            # built on the machine and imported into k3s
+backend:
+  egyptPost:
+    mode: mock
+  createDevSecret: true
+  dbPoolSize: 8
+  extraEnv:
+    - { name: SPRING_PROFILES_ACTIVE, value: dev }
+    - { name: OTP_DEV_ECHO, value: "true" }   # no SMS provider: the sign-in code is shown on the app screen
+api:
+  replicas: 1
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits: { memory: 768Mi }
+  autoscaling:
+    enabled: false
+  pdb:
+    minAvailable: 0
+worker:
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 768Mi }
+web:
+  enabled: true
+  replicas: 1
+  image:
+    repository: swntq/backoffice-web
+    tag: poc
+console:
+  enabled: true
+  replicas: 1
+  image:
+    repository: swntq/admin-console
+    tag: poc
+  hostname: admin.swntq.localhost  # set by deploy/poc/install.sh
+  createDevBootstrap: true         # first admin admin@swntq.local with a random password (install.sh prints it)
+  gateway:
+    port: 8090                     # second Envoy on the machine's port 8090; port 80 is the public one
+    tls:
+      enabled: false
+gateway:
+  hostnames:                   # set by deploy/poc/install.sh to <name>.<machine-ip>.sslip.io
+    api: api.swntq.localhost
+    web: office.swntq.localhost
+  tls:
+    enabled: false
+  rateLimit:
+    requestsPerSecondPerIP: 200
+postgres:
+  instances: 1                 # no copies: a PoC loses data if its disk fails
+  imageName: postgres:17
+  uid: 999
+  storage: { size: 10Gi }
+  walStorage: { size: 2Gi }
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  parameters:
+    max_connections: "60"
+    shared_buffers: 128MB
+    effective_cache_size: 512MB
+  pooler:
+    enabled: false
+  readReplicasService: false
+redis:
+  mode: embedded
+kafka:
+  mode: external               # with no bootstrap address the backend runs without Kafka
+  external:
+    bootstrap: ""
