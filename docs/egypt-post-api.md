@@ -66,9 +66,26 @@ T,2026-12-13,IN_APP_DEBIT_TOTAL,20000,0
 T,2026-12-14,EXPECTED_NET_TO_BANK,49400,0
 ```
 
+## Egypt Post's existing XML API (what is wired today)
+
+Egypt Post already exposes three XML endpoints. SWNTQ calls them through `HttpEgyptPostGateway`:
+
+| SWNTQ call | Egypt Post endpoint | Fields sent | Read back |
+| --- | --- | --- | --- |
+| B1 Link account | `POST {path}/register` | MsgId, IdentityNum, MobileNum, CustomerName, CustomerType `I` | Status (0 ok, 2 already registered), regID, Accounts (number, status, type) |
+| B4 Debit customer | `POST {path}/payment/execute` | MsgId, TrxId, RegID, AcctNum, TrnsCode `C`, OperationCode `P`, Amt, BenficaryFees, CompanyFees | Status 0 and RefNum |
+| Reverse a debit | `POST {path}/payment/reverse` | MsgId, RegID, OrgTransID (the original TrxId) | Status (11 registration not found, 15 reference not found) |
+
+TrxId is derived from the idempotency key, so a retry sends the same TrxId. Assumptions to confirm with Egypt Post:
+
+- `Amt` is the amount the customer pays, in EGP with two decimals.
+- `BenficaryFees` is 0 for an in-app purchase (the merchant pays the fee, not the customer).
+- `CompanyFees` is SWNTQ's merchant fee for the payment; Egypt Post's 30% share of it is settled in the daily report (`FEE_SHARE_TO_EGYPT_POST`).
+- B2, B3, B5, B6, B7 and B8 have no Egypt Post endpoint yet. Until they exist, merchant payouts, refunds and reconciliation cannot run against live Egypt Post.
+
 ## Open points to agree with Egypt Post
 
-1. The fee for in-app debits (Annex 2 sets none).
+1. The fee for in-app debits (Annex 2 sets none) and the 70/30 split of SWNTQ's merchant fee.
 2. Whether customers can open the current account and sign the debit mandate digitally.
 3. Which flows count toward the prefund requirement ("one day of total debits").
 4. Response-time and uptime commitments for B3 and B4, and an incident contact.

@@ -127,18 +127,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () => _open(ShopsScreen(api: widget.api, egyptPost: _wallet?['egyptPost'] as Map<String, dynamic>?)),
               ),
             ),
-            const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.account_balance_outlined),
-                title: Text(s.t('ep.title')),
-                subtitle: Text(_wallet?['egyptPost'] == null
-                    ? s.t('ep.notLinked')
-                    : '${_wallet!['egyptPost']['accountMasked']} · ${s.t('ep.mandate.${_wallet!['egyptPost']['mandateStatus']}')}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(EgyptPostLinkScreen(api: widget.api)),
+            if (stored) ...[
+              const SizedBox(height: 12),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.account_balance_outlined),
+                  title: Text(s.t('ep.title')),
+                  subtitle: Text(_wallet?['egyptPost'] == null
+                      ? s.t('ep.notLinked')
+                      : '${_wallet!['egyptPost']['accountMasked']} · ${s.t('ep.mandate.${_wallet!['egyptPost']['mandateStatus']}')}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(EgyptPostLinkScreen(api: widget.api)),
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 24),
             Text(s.t('wallet.history'), style: Theme.of(context).textTheme.titleMedium),
             if ((stored ? _history : _payments).isEmpty)
@@ -168,35 +170,39 @@ class _PayFromCard extends StatelessWidget {
     final active = egyptPost?['mandateStatus'] == 'ACTIVE';
     return Card(
       key: const Key('pay-from'),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(tr(context, 'You pay from', 'تدفع من'), style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Row(children: [
-              const Icon(Icons.account_balance, size: 32),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr(context, 'Egypt Post account', 'حساب البريد المصري'), style: theme.textTheme.titleLarge),
-                  Text(
-                    !loaded
-                        ? '…'
-                        : egyptPost == null
-                            ? s.t('ep.notLinked')
-                            : '${egyptPost!['accountMasked']} · ${s.t('ep.mandate.${egyptPost!['mandateStatus']}')}',
-                    key: const Key('pay-from-account'),
-                  ),
-                ]),
-              ),
-            ]),
-            if (loaded && !active) ...[
-              const SizedBox(height: 16),
-              FilledButton.tonal(onPressed: onLink, child: Text(tr(context, 'Link your Egypt Post account', 'اربط حساب البريد المصري'))),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: loaded ? onLink : null,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr(context, 'You pay from', 'تدفع من'), style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Row(children: [
+                const Icon(Icons.account_balance, size: 32),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(tr(context, 'Egypt Post account', 'حساب البريد المصري'), style: theme.textTheme.titleLarge),
+                    Text(
+                      !loaded
+                          ? '…'
+                          : egyptPost == null
+                              ? s.t('ep.notLinked')
+                              : '${egyptPost!['accountMasked']} · ${s.t('ep.mandate.${egyptPost!['mandateStatus']}')}',
+                      key: const Key('pay-from-account'),
+                    ),
+                  ]),
+                ),
+              ]),
+              if (loaded && !active) ...[
+                const SizedBox(height: 16),
+                FilledButton.tonal(onPressed: onLink, child: Text(tr(context, 'Link your Egypt Post account', 'اربط حساب البريد المصري'))),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

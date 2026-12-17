@@ -102,7 +102,7 @@ details{margin-top:18px}summary{cursor:pointer;font-weight:600}
     </ol>
     <h3>3. Pay at the table with the SWNTQ app</h3>
     <ol>
-      <li><b class="who c">Customer</b>Sign up with <code>01198765432</code>, code <code>123456</code>, a PIN. Top up <code>500</code> with "Test: simulate a post-office top-up".</li>
+      <li><b class="who c">Customer</b>Sign up with <code>01198765432</code>, code <code>123456</code>, a PIN. Tap "Link your Egypt Post account": national ID <code>29001011234567</code>, account <code>1234567890</code> (holds EGP 5,000). Payments come straight from this account; there is no SWNTQ balance to top up.</li>
       <li><b class="who m">Shop</b>Table <b>2</b> › Kofta sandwich › Pay › SWNTQ app › Show QR.</li>
       <li><b class="who c">Customer</b>Scan &amp; pay › pick the Payment request › Pay › PIN. The tablet shows Paid with the receipt.</li>
       <li><b class="who m">Shop</b>Pay can also split a bill equally by guests, or part cash and part SWNTQ.</li>
@@ -123,7 +123,7 @@ details{margin-top:18px}summary{cursor:pointer;font-weight:600}
       <li><b class="who m">Shop</b>Menu: add a product with a size group and extras; switch a dish to Sold out and see it greyed out in the customer app.</li>
       <li><b class="who m">Shop</b>Tables: drag tables, add one, tap a table to see its printable QR code.</li>
       <li><b class="who m">Shop</b>Staff: add a cashier with PIN <code>4826</code> (simple PINs like 1111 are refused). Tap the name chip at the top right, sign in as the cashier, open a table and remove an item already sent to the kitchen: it asks for the manager PIN (<code>2580</code>).</li>
-      <li><b class="who m">Shop</b>Orders › open a paid order › Refund (to the SWNTQ wallet or cash from the drawer).</li>
+      <li><b class="who m">Shop</b>Orders › open a paid order › Refund (back to the customer's Egypt Post account via SWNTQ, or cash from the drawer).</li>
       <li><b class="who m">Shop</b>Cash drawer › Close session: count the cash; a difference needs a note. You get the Z report.</li>
       <li><b class="who m">Shop</b>Sales report, session history, and the audit log with "Check integrity".</li>
     </ol>
@@ -140,10 +140,10 @@ details{margin-top:18px}summary{cursor:pointer;font-weight:600}
     </div>
     </div>
     <details>
-      <summary>Wallet, Egypt Post and settlement tests (from the first demo)</summary>
+      <summary>Payouts, Egypt Post and settlement tests</summary>
       <ol>
-        <li><b class="who m">Shop</b>Wallet › Quick charge: type an amount and tap Charge; the customer pays it with Scan &amp; pay.</li>
-        <li><b class="who m">Shop</b>Wallet: link national ID <code>28501011234567</code> and account <code>5555666677</code>, then "Demo: run next-day settlement now".</li>
+        <li><b class="who m">Shop</b>Payouts › Quick charge: type an amount and tap Charge; the customer pays it with Scan &amp; pay.</li>
+        <li><b class="who m">Shop</b>Payouts: link national ID <code>28501011234567</code> and account <code>5555666677</code>, then "Demo: run next-day settlement now".</li>
         <li><b class="who c">Customer</b>Link an Egypt Post account: national ID <code>29001011234567</code>, account <code>1234567890</code> (starts with EGP 5,000), then pay from it.</li>
       </ol>
       <table>
@@ -166,7 +166,8 @@ details{margin-top:18px}summary{cursor:pointer;font-weight:600}
       <li><b class="who m">Staff</b>Approvals: the change waits, and Amr cannot approve his own. Sign out, sign in as <b>Mona</b>, Approvals › Approve and apply. Settings › Live now shows the URL.</li>
       <li><b class="who m">Staff</b>Keys › Sandbox › Rotate "Egypt Post to SWNTQ" with any 32+ characters: the old key stays valid for 24 hours and only its fingerprint is shown. Try Overview › Use live…: refused until the live keys are set.</li>
       <li><b class="who m">Staff</b>Overview › Switch off: stops Egypt Post at once with no second admin (incident stop). Switch it back on.</li>
-      <li><b class="who m">Staff</b>Fees, Settlement (close the open difference) and Prefund. Audit log › Check the chain. Staff › Add a person: you get a one-time password; sign in with it to see the authenticator set-up with its QR code.</li>
+      <li><b class="who m">Staff</b>Egypt Post › Fees: SWNTQ's fee is 1% of the sale and Egypt Post gets 30% of it; the table shows who gets what. Propose a new share (for example <code>25</code>% from tomorrow) as Amr: it waits for a second admin. Sign in as Mona to approve it.</li>
+      <li><b class="who m">Staff</b>Settlement (close the open difference) and Prefund. Audit log › Check the chain. Staff › Add a person: you get a one-time password; sign in with it to see the authenticator set-up with its QR code.</li>
       <li><b class="who m">Staff</b>Sign in as <b>Salma</b> (viewer): everything is visible, nothing can be changed.</li>
     </ol>
     <p class="note">Test data only. Everything stays in this browser; "Start over" clears it. The real system runs on SWNTQ's server and Egypt Post's API; this demo imitates both. The tablet works offline too: orders and cash payments taken without a connection are sent when it's back.</p>

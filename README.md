@@ -64,9 +64,10 @@ cd apps/customer && flutter test; cd ../merchant && flutter test
 
 The integration follows the signed contract (11 Feb 2024) and Annex 2 (11 Feb 2026). The interface Egypt Post builds to is in [docs/egypt-post-api.md](docs/egypt-post-api.md).
 
-- **Top-up:** cash at any post office. The clerk looks the customer up by phone or national ID, takes the cash, and Egypt Post confirms it to SWNTQ (`/partner/egypt-post/v1/...`, HMAC-signed, idempotent). In debug builds the customer app has a button that plays the clerk.
-- **Pay:** from the SWNTQ balance, or straight from the customer's Egypt Post current account under a signed debit mandate.
-- **Fees:** versioned tables with effective dates (`/v1/admin/fees`). Egypt Post charges 0.07% + EGP 1, minimum EGP 6, per cash collection; the in-app debit fee is not agreed yet and is zero until it is. SWNTQ's merchant fee is 1.5%. There is no fee split.
+- **Pay:** straight from the customer's Egypt Post current account under a signed debit mandate. The app shows the linked account; SWNTQ holds no customer balance.
+- **Stored value (off by default):** the SWNTQ balance and cash top-up at a post office stay behind `swntq.features.stored-value` (`STORED_VALUE_ENABLED=false`) until SWNTQ holds the CBE licence for it. When off, wallet payments and cash top-ups are refused and refunds go back to the customer's Egypt Post account.
+- **Fees and the Egypt Post share:** versioned tables with effective dates (`/v1/admin/fees`). SWNTQ's merchant fee is 1% and Egypt Post receives 30% of it (`EGYPT_POST_FEE_SHARE`, 3000 bps; SWNTQ keeps 70%). Both are editable: one admin proposes a new rule with a future start date and a different admin approves it. The share is booked to `EGYPT_POST_PAYABLE` on every payment, returned pro rata on refunds, and reported daily as `FEE_SHARE_TO_EGYPT_POST`.
+- **Egypt Post's XML API:** `HttpEgyptPostGateway` calls Egypt Post's existing endpoints `register`, `payment/execute` and `payment/reverse` (path set in the console, default `/enpo/swntq`). If SWNTQ cannot record a payment after Egypt Post approved it, the debit is reversed. Mandate status, balance, transfers, the daily statement and the report do not exist on Egypt Post's side yet and return "unavailable".
 - **Settlement:** business dates skip Friday, Saturday and holidays. Each working-day morning SWNTQ pays merchants to their Egypt Post accounts and sends Egypt Post the report for the previous business date. On the value date (one working day later) it reconciles Egypt Post's statement, books what reached the bank, and queues every difference with a 3-working-day due date (`/v1/admin/settlement/exceptions`).
 - **Prefunding:** SWNTQ's Egypt Post account must hold one day of debits; a monitor raises alerts (`/v1/admin/treasury`).
 
@@ -84,8 +85,8 @@ The mock has fixed test values:
 
 ## Placeholders to replace before the pilot
 
-- Egypt Post's in-app debit fee and the tax on its fees: add fee rules once agreed.
-- SWNTQ's 1.5% merchant fee: a business decision.
+- Confirm with Egypt Post the 70/30 share and how `Amt`, `BenficaryFees` and `CompanyFees` are filled (see docs/egypt-post-api.md).
+- SWNTQ's 1% merchant fee: a business decision, editable in the console.
 - Wallet limits per KYC tier (`swntq.limits`): must match the CBE limits Egypt Post applies.
 - Islamic holidays: add each year through `/v1/admin/calendar/holidays` when announced.
 - SMS sender (`LoggingSmsSender`): connect an Egyptian SMS gateway.
