@@ -1,0 +1,25 @@
+{
+  "name": "@swntq/post-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Egypt Post (ENPO) API simulator: the three real XML operations plus the pending ones, with failure scenarios",
+  "exports": {
+    ".": {
+      "types": "./dist/simulator.d.ts",
+      "default": "./dist/simulator.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@swntq/egypt-post": "workspace:*",
+    "@swntq/money": "workspace:*"
+  },
+  "files": [
+    "dist"
+  ]
+}

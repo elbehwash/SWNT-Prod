@@ -1,0 +1,28 @@
+# Development / test cluster: Egypt Post simulator, all proposed Post operations on, one replica each.
+image:
+  registry: registry.swntq.local
+payments:
+  replicas: 1
+  env:
+    NODE_ENV: development
+    OTP_DEV_ECHO: 'true'
+    UNKNOWN_REVERSE_FALLBACK: 'false'
+  autoscaling: { enabled: false }
+  pdb: { minAvailable: 0 }
+  nodeSelector: {}
+postAdapter:
+  replicas: 1
+  env:
+    NODE_ENV: development
+    POST_BASE_URL: http://swntq-post-simulator:8080
+    POST_EXTENSIONS_ENABLED: 'true'
+  autoscaling: { enabled: false }
+  pdb: { minAvailable: 0 }
+  nodeSelector: {}
+simulator:
+  enabled: true
+postgres:
+  cnpg:
+    enabled: true
+    instances: 1
+    storageSize: 5Gi

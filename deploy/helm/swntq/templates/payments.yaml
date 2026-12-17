@@ -1,0 +1,2 @@
+{{- $env := merge (dict "POST_ADAPTER_URL" "http://swntq-post-adapter:8080") .Values.payments.env -}}
+{{ include "swntq.workload" (dict "root" . "name" "payments" "service" "payments" "zone" "payment" "values" .Values.payments "env" $env "readyPath" "/readyz" "secretKeys" (list "DATABASE_URL" "DATA_KEY" "HASH_KEY" "JWT_SECRET" "ADMIN_KEYS" "POST_ADAPTER_TOKEN")) }}

@@ -1,0 +1,12 @@
+Swntq {{ .Chart.AppVersion }} installed.
+
+payments API:  swntq-payments:8080   (expose through the APISIX gateway)
+post-adapter:  swntq-post-adapter:8080 (cluster-internal only)
+{{- if .Values.simulator.enabled }}
+Egypt Post simulator is ON: synthetic data only. Never enable it in production.
+{{- else }}
+Egypt Post: {{ .Values.postAdapter.env.POST_BASE_URL }}  (extensions: {{ .Values.postAdapter.env.POST_EXTENSIONS_ENABLED }})
+{{- end }}
+
+The Secret "{{ .Values.existingSecret }}" must exist with DATABASE_URL, DATA_KEY, HASH_KEY,
+JWT_SECRET, ADMIN_KEYS, ADAPTER_TOKEN and POST_ADAPTER_TOKEN (same value as ADAPTER_TOKEN).

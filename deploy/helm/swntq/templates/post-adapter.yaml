@@ -1,0 +1,9 @@
+{{- $mounts := list -}}
+{{- $volumes := list -}}
+{{- $env := .Values.postAdapter.env -}}
+{{- if .Values.postAdapter.tlsSecret -}}
+{{- $mounts = list (dict "name" "post-tls" "mountPath" "/etc/swntq/post-tls" "readOnly" true) -}}
+{{- $volumes = list (dict "name" "post-tls" "secret" (dict "secretName" .Values.postAdapter.tlsSecret)) -}}
+{{- $env = merge (dict "POST_TLS_CERT_FILE" "/etc/swntq/post-tls/tls.crt" "POST_TLS_KEY_FILE" "/etc/swntq/post-tls/tls.key" "POST_TLS_CA_FILE" "/etc/swntq/post-tls/ca.crt") $env -}}
+{{- end -}}
+{{ include "swntq.workload" (dict "root" . "name" "post-adapter" "service" "post-adapter" "zone" "payment" "values" .Values.postAdapter "env" $env "secretKeys" (list "ADAPTER_TOKEN") "extraMounts" $mounts "extraVolumes" $volumes) }}

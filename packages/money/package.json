@@ -1,0 +1,20 @@
+{
+  "name": "@swntq/money",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Money in whole piastres: parsing, formatting and exact rounding",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "files": [
+    "dist"
+  ]
+}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: swntq
+description: Swntq payment platform on Egypt Post (payments API, post-adapter, optional Egypt Post simulator)
+type: application
+version: 0.1.0
+appVersion: '0.1.0'

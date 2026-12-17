@@ -1,0 +1,25 @@
+{
+  "name": "@swntq/egypt-post",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Egypt Post (ENPO) gateway interface, XML codec and HTTP client",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@swntq/money": "workspace:*",
+    "fast-xml-parser": "^5.2.0",
+    "undici": "^7.10.0"
+  },
+  "files": [
+    "dist"
+  ]
+}

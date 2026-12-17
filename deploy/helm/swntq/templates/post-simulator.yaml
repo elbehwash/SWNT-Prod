@@ -1,0 +1,6 @@
+{{- if .Values.simulator.enabled }}
+{{- if eq (toString .Values.payments.env.NODE_ENV) "production" }}
+{{- fail "simulator.enabled must not be used with NODE_ENV=production" }}
+{{- end }}
+{{ include "swntq.workload" (dict "root" . "name" "post-simulator" "service" "post-simulator" "values" (merge (dict "replicas" 1) .Values.simulator) "env" (dict "SIM_HANG_MS" .Values.simulator.hangMs)) }}
+{{- end }}

@@ -1,0 +1,86 @@
+# Defaults are production-shaped. values-dev.yaml turns on the simulator.
+image:
+  registry: registry.swntq.local # the on-prem registry in the Swntq data centre
+  repository: swntq
+  tag: '' # defaults to .Chart.AppVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# One Secret (created outside the chart: Vault / External Secrets / sealed-secrets) holding:
+#   DATABASE_URL, DATA_KEY, HASH_KEY, JWT_SECRET, ADMIN_KEYS, ADAPTER_TOKEN
+existingSecret: swntq-secrets
+
+payments:
+  replicas: 3
+  env:
+    NODE_ENV: production
+    PUBLIC_PAY_URL: https://pay.swntq.com
+    PAYMENT_TTL_SECONDS: '300'
+    UNKNOWN_RESOLVE_AFTER_SECONDS: '30'
+    UNKNOWN_REVERSE_FALLBACK: 'false' # only once Egypt Post agrees to the reversal workaround
+    POST_FEE_DEDUCTED_AT_SOURCE: 'true'
+    RESOLVER_INTERVAL_MS: '5000'
+    DB_POOL_MAX: '20'
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 60
+  pdb:
+    minAvailable: 2
+  nodeSelector: { swntq.com/pool: payment-zone }
+  tolerations: []
+
+postAdapter:
+  replicas: 2
+  env:
+    NODE_ENV: production
+    POST_BASE_URL: https://enpo-appconnect.example.invalid # set per environment; never commit Post's real address
+    POST_TIMEOUT_MS: '10000'
+    POST_MAX_CONNECTIONS: '50' # concurrency cap agreed with Egypt Post
+    POST_EXTENSIONS_ENABLED: 'false'
+  # mTLS client certificate for Egypt Post (tls.crt, tls.key, ca.crt)
+  tlsSecret: ''
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 256Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6 # throughput is capped by Egypt Post, not by pods
+    targetCPUUtilizationPercentage: 60
+  pdb:
+    minAvailable: 1
+  nodeSelector: { swntq.com/pool: payment-zone }
+  tolerations: []
+  # Egress to Egypt Post leaves only through this CIDR (the fixed egress gateway Post allow-lists)
+  postEgressCidrs: []
+
+simulator:
+  enabled: false
+  hangMs: '15000'
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 128Mi }
+
+migrations:
+  enabled: true
+
+networkPolicies:
+  enabled: true
+  # Namespaces allowed to call the payments API (the API gateway / ingress controller)
+  ingressNamespaces: [apisix, ingress-nginx]
+  # Where PostgreSQL lives (CloudNativePG cluster)
+  databaseNamespace: ''
+  databaseCidrs: []
+
+# Optional CloudNativePG cluster for the payments + ledger database (the operator must be installed)
+postgres:
+  cnpg:
+    enabled: false
+    instances: 3
+    storageSize: 50Gi
+    storageClass: ''

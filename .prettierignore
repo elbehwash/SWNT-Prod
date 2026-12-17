@@ -1,0 +1,3 @@
+pnpm-lock.yaml
+deploy/helm/**/templates/
+dist/
