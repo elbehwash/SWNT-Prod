@@ -1202,7 +1202,18 @@ extension _Pos on DemoBackend {
     final fee = DemoBackend.merchantFee(amount);
     final merchant = (s['merchants'] as Map)[m['id']] as Map<String, dynamic>;
     merchant['pending'] = (merchant['pending'] as int) - (amount - fee);
-    u['balance'] = (u['balance'] as int) + amount;
+    final link = (s['links'] as Map)[payerId] as Map?;
+    if (!storedValue && link != null) {
+      // No SWNTQ balance: the money goes back to the customer's Egypt Post account.
+      final acc = (s['epAccounts'] as Map)[link['accountRef']] as Map;
+      acc['balance'] = (acc['balance'] as int) + amount;
+      final ep = s['egyptPost'] as Map;
+      ep['swntqAccount'] = (ep['swntqAccount'] as int) - amount;
+    } else {
+      u['balance'] = (u['balance'] as int) + amount;
+    }
+    final paymentId = payment?['paymentId'];
+    if (paymentId != null) ((s['refunds'] ??= <dynamic>[]) as List).add({'paymentId': paymentId, 'amount': amount, 'at': _now()});
     _line(s, payerId, {'type': 'REFUND', 'side': 'CREDIT', 'amount': amount, 'at': _now(), 'description': '${m['name']}: $description'});
   }
 

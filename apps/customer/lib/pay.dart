@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swntq_core/swntq_core.dart';
 import 'package:uuid/uuid.dart';
 
+import 'features.dart';
+
 /// Confirms a payment with the PIN. The idempotency key is fixed for this screen, so a retry after a
 /// dropped connection returns the original result instead of paying twice.
 class PayScreen extends StatefulWidget {
@@ -20,7 +22,7 @@ class _PayScreenState extends State<PayScreen> {
   final _amount = TextEditingController();
   bool _busy = false;
   bool _askPin = false;
-  late String _source = _canUseEgyptPost ? 'EGYPT_POST_ACCOUNT' : 'WALLET';
+  late String _source = _canUseEgyptPost || !Features.storedValue ? 'EGYPT_POST_ACCOUNT' : 'WALLET';
 
   bool get _canUseEgyptPost => widget.egyptPost?['mandateStatus'] == 'ACTIVE';
   Map<String, dynamic>? _receipt;
@@ -101,7 +103,17 @@ class _PayScreenState extends State<PayScreen> {
               decoration: InputDecoration(labelText: s.t('topup.amount')),
               onChanged: (_) => setState(() {}),
             ),
-          if (_canUseEgyptPost) ...[
+          if (!Features.storedValue)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.account_balance),
+                title: Text(s.t('pay.fromEp')),
+                subtitle: Text(widget.egyptPost?['accountMasked'] as String? ?? s.t('ep.notLinked')),
+              ),
+            )
+          else if (_canUseEgyptPost) ...[
             const SizedBox(height: 16),
             Text(s.t('pay.from')),
             const SizedBox(height: 8),

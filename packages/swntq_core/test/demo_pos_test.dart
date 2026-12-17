@@ -16,7 +16,9 @@ void main() {
   });
 
   test('demo POS: sample menu, staff, order with options, kitchen, void, split, cash + QR, refund, Z report, online order', () async {
-    final b = DemoBackend(MemoryDemoStorage())..egyptPostTimeout = Duration.zero;
+    final b = DemoBackend(MemoryDemoStorage())
+      ..egyptPostTimeout = Duration.zero
+      ..storedValue = true; // this walk-through tops up a SWNTQ balance
     final shop = await signUp(b, AppRole.merchant, '01012345678', 'Tarek');
     await shop.post('/v1/merchant', {'name': 'Abou Tarek Grill', 'category': 'RESTAURANT'});
     final pos = PosClient(shop, MemorySecretStore());

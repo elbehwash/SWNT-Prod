@@ -14,7 +14,8 @@ part 'demo_pos.dart';
 /// A stand-in for the SWNTQ backend that runs inside the app, for the browser demo only.
 ///
 /// It answers the same API the real backend serves, with the same rules where a tester can see them:
-/// 1.5% merchant fee, cash top-ups at the post office with Egypt Post's contract fee, PIN checks with
+/// 1% merchant fee shared 70/30 with Egypt Post, payments straight from the customer's Egypt Post account
+/// (no SWNTQ balance unless [storedValue] is on), PIN checks with
 /// lockout, Egypt Post account linking with the mock's test accounts, settlement and payout.
 /// It does not check device signatures or tokens: it is a demo, never a server.
 ///
@@ -31,7 +32,11 @@ class DemoBackend extends http.BaseClient {
   final DemoStorage storage;
   final Random? rng;
   static const otp = '123456';
-  static const merchantFeeBps = 150;
+  static const merchantFeeBps = 100;
+  /// Egypt Post's share of SWNTQ's fee (30%), as the backend's EGYPT_POST_FEE_SHARE rule.
+  static const egyptPostShareBps = 3000;
+  /// Same switch as the backend's swntq.features.stored-value: off, there is no SWNTQ balance or cash top-up.
+  bool storedValue = false;
   static const declineAmount = 1313;
   static const timeoutAmount = 9999;
   Duration egyptPostTimeout = const Duration(seconds: 3);
@@ -201,11 +206,27 @@ class DemoBackend extends http.BaseClient {
     if (user['role'] == 'CUSTOMER') {
       switch (key) {
         case 'GET /v1/wallet':
-          return {'balance': user['balance'], 'egyptPost': (s['links'] as Map)[uid]};
+          return {'balance': user['balance'], 'egyptPost': (s['links'] as Map)[uid], 'storedValue': storedValue};
+        case 'GET /v1/payments':
+          final refunds = (s['refunds'] as List? ?? const []).cast<Map>();
+          return (s['payments'] as List)
+              .cast<Map<String, dynamic>>()
+              .where((p) => p['payerId'] == uid)
+              .toList()
+              .reversed
+              .take(int.tryParse(query['limit'] ?? '') ?? 30)
+              .map((p) => {
+                    'id': p['id'], 'merchantName': ((s['merchants'] as Map)[p['merchantId']] as Map?)?['name'],
+                    'amount': p['amount'], 'status': 'COMPLETED', 'source': p['source'], 'at': p['at'],
+                    'egyptPostRef': p['egyptPostRef'],
+                    'refunded': refunds.where((r) => r['paymentId'] == p['id']).fold<int>(0, (a, r) => a + (r['amount'] as int)),
+                  })
+              .toList();
         case 'GET /v1/wallet/transactions':
           final lines = ((s['lines'] as Map)[uid] as List? ?? []).reversed.take(int.tryParse(query['limit'] ?? '') ?? 30);
           return lines.toList();
         case 'POST /v1/dev/post-office/cash':
+          if (!storedValue) throw _Err(422, 'stored_value_disabled', 'SWNTQ does not take cash top-ups; pay from your Egypt Post account');
           return _cash(s, user, b!['amount'] as int);
         case 'POST /v1/qr/resolve':
           return _resolve(s, b!['qr'] as String);
@@ -364,6 +385,7 @@ class DemoBackend extends http.BaseClient {
 
   static int cashCollectionFee(int amount) => max(600, (amount * 7 + 5000) ~/ 10000 + 100);
   static int merchantFee(int amount) => (amount * merchantFeeBps + 5000) ~/ 10000;
+  static int egyptPostShare(int fee) => (fee * egyptPostShareBps + 5000) ~/ 10000;
 
   Future<Map<String, dynamic>> _cash(Map<String, dynamic> s, Map<String, dynamic> u, int amount) async {
     if (amount <= 0) throw _Err(400, 'invalid_amount', 'Amount must be positive');
@@ -427,8 +449,10 @@ class DemoBackend extends http.BaseClient {
     final perPayment = tier >= 2 ? 3000000 : 500000;
     if (amount > perPayment) throw _Err(422, 'limit_per_payment', 'Above your per-payment limit');
 
-    final source = b['source'] as String? ?? 'WALLET';
+    final source = b['source'] as String? ?? (storedValue ? 'WALLET' : 'EGYPT_POST_ACCOUNT');
+    if (source == 'WALLET' && !storedValue) throw _Err(422, 'stored_value_disabled', 'Pay from your Egypt Post account');
     int? balanceAfter;
+    String? epRef;
     if (source == 'EGYPT_POST_ACCOUNT') {
       final link = (s['links'] as Map)[u['id']] as Map?;
       if (link == null) throw _Err(422, 'egypt_post_not_linked', 'Link your Egypt Post account first');
@@ -439,6 +463,7 @@ class DemoBackend extends http.BaseClient {
       acc['balance'] = (acc['balance'] as int) - amount;
       final ep = s['egyptPost'] as Map;
       ep['swntqAccount'] = (ep['swntqAccount'] as int) + amount;
+      epRef = 'EPD-${s['seq']}${DateTime.now().millisecondsSinceEpoch % 100000}';
     } else {
       if ((u['balance'] as int) < amount) throw _Err(422, 'insufficient_funds', 'Not enough balance');
       u['balance'] = (u['balance'] as int) - amount;
@@ -446,6 +471,7 @@ class DemoBackend extends http.BaseClient {
     }
 
     final fee = merchantFee(amount);
+    final share = egyptPostShare(fee);
     final paymentId = _id(s, 'p');
     if (intent != null) _onIntentPaid(s, intent, u, paymentId);
     merchant = ((s['merchants'] as Map)[merchant['id']] as Map).cast();
@@ -455,7 +481,7 @@ class DemoBackend extends http.BaseClient {
     final payerName = u['fullName'] as String? ?? u['phone'] as String;
     (s['payments'] as List).add({
       'id': paymentId, 'merchantId': merchant['id'], 'intentId': intent?['id'], 'amount': amount, 'fee': fee,
-      'payerName': payerName, 'source': source, 'at': at,
+      'egyptPostShare': share, 'payerName': payerName, 'payerId': u['id'], 'source': source, 'at': at, 'egyptPostRef': epRef,
     });
     _line(s, u['id'] as String, {
       'type': 'PAYMENT', 'side': 'DEBIT', 'amount': amount, 'at': at, 'description': merchant['name'],
@@ -466,8 +492,8 @@ class DemoBackend extends http.BaseClient {
       'data': {'paymentId': paymentId, 'intentId': intent?['id'], 'amount': amount, 'payerName': payerName},
     });
     final receipt = {
-      'paymentId': paymentId, 'amount': amount, 'merchantName': merchant['name'], 'source': source,
-      'balanceAfter': balanceAfter, 'at': at,
+      'paymentId': paymentId, 'amount': amount, 'fee': fee, 'merchantName': merchant['name'], 'source': source,
+      'balanceAfter': balanceAfter, 'at': at, 'egyptPostRef': epRef,
     };
     (s['idem'] as Map)[idemKey] = receipt;
     _save(s);

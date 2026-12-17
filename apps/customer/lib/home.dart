@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swntq_core/swntq_core.dart';
 
+import 'features.dart';
 import 'scan.dart';
 import 'shops.dart';
 import 'topup.dart';
@@ -18,6 +19,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic>? _wallet;
   List<dynamic> _history = [];
+  List<dynamic> _payments = [];
 
   @override
   void initState() {
@@ -27,12 +29,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     try {
-      final w = await widget.api.get('/v1/wallet');
-      final h = await widget.api.get('/v1/wallet/transactions?limit=30');
+      final w = await widget.api.get('/v1/wallet') as Map<String, dynamic>;
+      Features.storedValue = w['storedValue'] as bool? ?? true;
+      final h = Features.storedValue ? await widget.api.get('/v1/wallet/transactions?limit=30') : const <dynamic>[];
+      final p = Features.storedValue ? const <dynamic>[] : await widget.api.get('/v1/payments?limit=30');
       if (!mounted) return;
       setState(() {
-        _wallet = w as Map<String, dynamic>;
+        _wallet = w;
         _history = h as List<dynamic>;
+        _payments = p as List<dynamic>;
       });
     } catch (e) {
       if (mounted) showError(context, e);
@@ -48,6 +53,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final s = S.of(context);
     final balance = _wallet?['balance'] as int?;
+    final ep = _wallet?['egyptPost'] as Map<String, dynamic>?;
+    final stored = Features.storedValue;
     return Scaffold(
       appBar: AppBar(
         title: Semantics(label: s.t('app.customer'), child: const ExcludeSemantics(child: SwntqLogo(height: 34))),
@@ -67,41 +74,46 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(s.t('wallet.balance'), style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    Text(
-                      balance == null ? '…' : Money.format(balance, locale: s.lang),
-                      key: const Key('balance'),
-                      style: Theme.of(context).textTheme.displaySmall,
-                    ),
-                  ],
+            if (stored)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.t('wallet.balance'), style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      Text(
+                        balance == null ? '…' : Money.format(balance, locale: s.lang),
+                        key: const Key('balance'),
+                        style: Theme.of(context).textTheme.displaySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              )
+            else
+              _PayFromCard(egyptPost: ep, loaded: _wallet != null, onLink: () => _open(EgyptPostLinkScreen(api: widget.api))),
             const SizedBox(height: 16),
             Row(children: [
               Expanded(
                 child: FilledButton.icon(
                   icon: const Icon(Icons.qr_code_scanner),
                   label: Text(s.t('wallet.pay')),
-                  onPressed: () => _open(ScanScreen(api: widget.api, egyptPost: _wallet?['egyptPost'] as Map<String, dynamic>?)),
+                  onPressed: () => _open(ScanScreen(api: widget.api, egyptPost: ep)),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                  icon: const Icon(Icons.add),
-                  label: Text(s.t('wallet.topup')),
-                  onPressed: () => _open(TopUpScreen(api: widget.api)),
+              if (stored) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                    icon: const Icon(Icons.add),
+                    label: Text(s.t('wallet.topup')),
+                    onPressed: () => _open(TopUpScreen(api: widget.api)),
+                  ),
                 ),
-              ),
+              ],
             ]),
             const SizedBox(height: 12),
             Card(
@@ -129,12 +141,87 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 24),
             Text(s.t('wallet.history'), style: Theme.of(context).textTheme.titleMedium),
-            if (_history.isEmpty)
+            if ((stored ? _history : _payments).isEmpty)
               Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(s.t('wallet.empty')))),
-            for (final line in _history) _HistoryTile(line as Map<String, dynamic>),
+            if (stored)
+              for (final line in _history) _HistoryTile(line as Map<String, dynamic>)
+            else
+              for (final p in _payments) _PaymentTile(p as Map<String, dynamic>),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// With no SWNTQ balance, the top of the home screen shows where payments come from: the Egypt Post account.
+class _PayFromCard extends StatelessWidget {
+  const _PayFromCard({required this.egyptPost, required this.loaded, required this.onLink});
+  final Map<String, dynamic>? egyptPost;
+  final bool loaded;
+  final VoidCallback onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final theme = Theme.of(context);
+    final active = egyptPost?['mandateStatus'] == 'ACTIVE';
+    return Card(
+      key: const Key('pay-from'),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr(context, 'You pay from', 'تدفع من'), style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Row(children: [
+              const Icon(Icons.account_balance, size: 32),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr(context, 'Egypt Post account', 'حساب البريد المصري'), style: theme.textTheme.titleLarge),
+                  Text(
+                    !loaded
+                        ? '…'
+                        : egyptPost == null
+                            ? s.t('ep.notLinked')
+                            : '${egyptPost!['accountMasked']} · ${s.t('ep.mandate.${egyptPost!['mandateStatus']}')}',
+                    key: const Key('pay-from-account'),
+                  ),
+                ]),
+              ),
+            ]),
+            if (loaded && !active) ...[
+              const SizedBox(height: 16),
+              FilledButton.tonal(onPressed: onLink, child: Text(tr(context, 'Link your Egypt Post account', 'اربط حساب البريد المصري'))),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One payment in the customer's history, with any refund.
+class _PaymentTile extends StatelessWidget {
+  const _PaymentTile(this.p);
+  final Map<String, dynamic> p;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final at = DateTime.parse(p['at'] as String).toLocal();
+    final refunded = (p['refunded'] as int?) ?? 0;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const CircleAvatar(child: Icon(Icons.north_east)),
+      title: Text(p['merchantName'] as String? ?? ''),
+      subtitle: Text([
+        DateFormat.yMMMd(s.lang).add_jm().format(at),
+        if (refunded > 0) '${tr(context, 'Refunded', 'مسترد')} ${Money.format(refunded, locale: s.lang)}',
+      ].join(' · ')),
+      trailing: Text('−${Money.format(p['amount'] as int, locale: s.lang)}', style: const TextStyle(fontWeight: FontWeight.w600)),
     );
   }
 }

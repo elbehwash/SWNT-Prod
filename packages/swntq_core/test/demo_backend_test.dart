@@ -12,7 +12,9 @@ Future<ApiClient> signUp(DemoBackend b, AppRole role, String phone, String name)
 
 void main() {
   test('demo backend runs the whole loop: top-up, QR pay, triggers, settlement', () async {
-    final b = DemoBackend(MemoryDemoStorage())..egyptPostTimeout = Duration.zero;
+    final b = DemoBackend(MemoryDemoStorage())
+      ..egyptPostTimeout = Duration.zero
+      ..storedValue = true;
     final shop = await signUp(b, AppRole.merchant, '01012345678', 'Shop owner');
     expect(() => shop.get('/v1/merchant'), throwsA(isA<ApiException>().having((e) => e.status, 'status', 404)));
     await shop.post('/v1/merchant', {'name': 'Koshary Ali', 'category': 'RESTAURANT'});
@@ -43,8 +45,8 @@ void main() {
 
     final dash = await shop.get('/v1/merchant') as Map<String, dynamic>;
     expect(dash['todayGross'], 12000);
-    expect(dash['todayFees'], 180);
-    expect(dash['pendingBalance'], 11820);
+    expect(dash['todayFees'], 120); // 1%
+    expect(dash['pendingBalance'], 11880);
 
     // Egypt Post account: link, then the decline and timeout triggers
     await customer.post('/v1/egypt-post/link', {'nationalId': '29001011234567', 'accountNumber': '1234567890'});
@@ -59,14 +61,34 @@ void main() {
 
     // Settlement: no payout until the merchant links an account, then paid out
     var r = await shop.post('/v1/demo/settle', {});
-    expect(r['settled'], 11820 + 2000 - 30);
+    expect(r['settled'], 11880 + 2000 - 20);
     expect(r['linked'], false);
     await shop.post('/v1/egypt-post/link', {'nationalId': '28501011234567', 'accountNumber': '5555666677'});
     r = await shop.post('/v1/demo/settle', {});
-    expect(r['payout']['amount'], 13790);
+    expect(r['payout']['amount'], 13860);
     final after = await shop.get('/v1/merchant');
     expect(after['availableBalance'], 0);
     expect(after['lastPayout']['destination'], '****6677');
     stream.close();
+  });
+
+  test('by default there is no SWNTQ balance: pay from the Egypt Post account', () async {
+    final b = DemoBackend(MemoryDemoStorage())..egyptPostTimeout = Duration.zero;
+    final shop = await signUp(b, AppRole.merchant, '01012345670', 'Shop owner');
+    await shop.post('/v1/merchant', {'name': 'Cafe Tahrir', 'category': 'CAFE'});
+    final customer = await signUp(b, AppRole.customer, '01198765430', 'Mona');
+    expect((await customer.get('/v1/wallet'))['storedValue'], false);
+    await expectLater(customer.post('/v1/dev/post-office/cash', {'amount': 50000}),
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'stored_value_disabled')));
+    await customer.post('/v1/egypt-post/link', {'nationalId': '29001011234567', 'accountNumber': '1234567890'});
+    final code = (await customer.post('/v1/qr/resolve', {'qr': (await shop.get('/v1/merchant'))['staticQr']}))['merchantCode'];
+    final receipt = await customer.signedPost('/v1/payments', {'pin': '482915', 'merchantCode': code, 'amount': 50000});
+    expect(receipt['source'], 'EGYPT_POST_ACCOUNT');
+    expect(receipt['fee'], 500);
+    await expectLater(customer.signedPost('/v1/payments', {'pin': '482915', 'merchantCode': code, 'amount': 100, 'source': 'WALLET'}),
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'stored_value_disabled')));
+    final history = await customer.get('/v1/payments') as List;
+    expect((history.single as Map)['merchantName'], 'Cafe Tahrir');
+    expect((await shop.get('/v1/merchant'))['pendingBalance'], 49500);
   });
 }
