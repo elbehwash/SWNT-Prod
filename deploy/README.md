@@ -14,7 +14,8 @@ deploy/
     values-poc.yaml           one machine (deploy/poc): everything once, mock Egypt Post, plain HTTP
   images/backoffice-web/      Dockerfile + nginx config for the merchant website / web POS
   platform/                   own data center: registry mirror, HAProxy, storage classes, MetalLB, gateways, Kafka
-  poc/                        one-machine proof of concept: install.sh
+  compose/                    one-machine proof of concept with Docker Compose (no Kubernetes): start.sh / start.ps1
+  poc/                        one-machine proof of concept on k3s: install.sh
   backup/                     restore drill and runbook
 apps/admin-console/Dockerfile staff console image (internal network only)
   local/                      local cluster scripts (kind, or k3s where kind cannot run)

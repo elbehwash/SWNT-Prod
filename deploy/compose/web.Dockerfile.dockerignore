@@ -1,0 +1,9 @@
+*
+!packages/**
+!apps/customer/**
+!apps/merchant/**
+!deploy/compose/web/**
+**/build/
+**/.dart_tool/
+**/ios/Pods/
+**/android/.gradle/

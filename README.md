@@ -21,6 +21,8 @@ Technical design: https://claude.ai/artifact/JkfDaBRotSEK9b6jK49M6B
 
 ## Run it locally
 
+**Quickest: everything on one machine with Docker** (backend, database, console, both apps as web apps, and an Egypt Post simulator): `cd deploy/compose && ./start.sh` (Windows: `.\start.ps1`). See [deploy/compose/README.md](deploy/compose/README.md) for hardware minimums and a two-minute payment walkthrough.
+
 Backend (needs Java 21 and PostgreSQL 16, or Docker):
 
 ```bash
