@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swntq_core/swntq_core.dart';
 
 import '../common.dart';
+import 'eta_admin.dart';
+import 'links_admin.dart';
 import 'menu_admin.dart';
 import 'reports.dart';
 import 'settings_admin.dart';
@@ -31,6 +33,8 @@ class _BackOfficeState extends State<BackOffice> {
       if (widget.pos.useTables) (Icons.table_restaurant_outlined, tr(context, 'Tables', 'الطاولات'), () => TablesAdmin(pos: widget.pos)),
       (Icons.badge_outlined, tr(context, 'Staff', 'الموظفون'), () => StaffAdmin(pos: widget.pos)),
       (Icons.insights_outlined, tr(context, 'Sales', 'المبيعات'), () => SalesReport(pos: widget.pos)),
+      (Icons.link, tr(context, 'Payment links', 'روابط الدفع'), () => LinksAdmin(pos: widget.pos)),
+      if (widget.pos.atLeast('OWNER')) (Icons.receipt_long_outlined, tr(context, 'E-receipts', 'الإيصال الإلكتروني'), () => EtaAdmin(pos: widget.pos)),
       (Icons.point_of_sale_outlined, tr(context, 'Sessions', 'الورديات'), () => SessionsHistory(pos: widget.pos)),
       (Icons.fact_check_outlined, tr(context, 'Audit log', 'سجل العمليات'), () => AuditLog(pos: widget.pos)),
       (Icons.tune, tr(context, 'Settings', 'الإعدادات'), () => SettingsAdmin(pos: widget.pos)),

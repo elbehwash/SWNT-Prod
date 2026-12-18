@@ -83,6 +83,16 @@ The mock has fixed test values:
 | Debit or transfer of EGP 13.13 | Declined |
 | Debit or transfer of EGP 99.99 | Egypt Post does not answer (timeout) |
 
+## Payment links
+
+A merchant creates a link for an amount in the back office (Payment links), with an optional note, customer mobile and validity (1 hour to 30 days), and shares it by WhatsApp or SMS. The link (`https://pay.swntq.com/l/<code>`, base set by `PAYMENT_LINK_BASE_URL`) opens the customer app, which pays it from the customer's Egypt Post account like any other payment: same PIN, device signature, limits, fee and Egypt Post share. Each link is paid once. `GET /v1/links/{code}` is public and shows only the merchant name, amount, note and status.
+
+## ETA e-receipts
+
+Each merchant issues B2C e-receipts under its own tax registration: the owner enters the RIN, activity code, branch address and the POS registered on ETA's portal (serial, client ID, client secret, pre-shared key; secrets are encrypted) in the back office (E-receipts). Every paid POS order and every refund is then queued, chained (each receipt's UUID covers the previous one) and sent to ETA in the background by `EtaReceiptService`; the till never waits for ETA. The shared ETA addresses and the on/off switch are in the console (ETA e-receipts integration). The receipt shows ETA's UUID and QR code.
+
+Built from ETA's receipt v1.2 documentation; to check in ETA's pre-production system before the pilot: the UUID hashing, the tax sub-type (V009), the return receipt format, products' own item codes (`pos_product.eta_item_code`, the merchant's default code otherwise), and polling ETA for the final validation result (a receipt is "Sent to ETA" once ETA accepts the submission).
+
 ## Placeholders to replace before the pilot
 
 - Confirm with Egypt Post the 70/30 share and how `Amt`, `BenficaryFees` and `CompanyFees` are filled (see docs/egypt-post-api.md).

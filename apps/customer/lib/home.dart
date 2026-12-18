@@ -39,6 +39,12 @@ class _HomeScreenState extends State<HomeScreen> {
         _history = h as List<dynamic>;
         _payments = p as List<dynamic>;
       });
+      // Opened from a payment link: go straight to paying it.
+      final link = Features.pendingLink;
+      if (link != null) {
+        Features.pendingLink = null;
+        _open(ScanScreen(api: widget.api, egyptPost: w['egyptPost'] as Map<String, dynamic>?, initialCode: link));
+      }
     } catch (e) {
       if (mounted) showError(context, e);
     }

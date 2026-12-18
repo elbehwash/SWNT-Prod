@@ -9,6 +9,7 @@ import '../pos/models.dart';
 import '../pos/pricing.dart';
 import 'demo_storage.dart';
 
+part 'demo_links_eta.dart';
 part 'demo_pos.dart';
 
 /// A stand-in for the SWNTQ backend that runs inside the app, for the browser demo only.
@@ -253,6 +254,10 @@ class DemoBackend extends http.BaseClient {
       }
       if (m == null) throw _Err(404, 'not_found', 'Business not found');
       if (path.startsWith('/v1/pos/')) return _posRoute(method, path, query, b, s, m, staffToken);
+      if (path.startsWith('/v1/merchant/payment-links') || path.startsWith('/v1/merchant/eta')) {
+        final r = _linksEtaRoute(method, path, query, b, s, m);
+        if (!identical(r, _notFound)) return r;
+      }
       switch (key) {
         case 'GET /v1/merchant':
           return _dashboard(s, m);
@@ -402,6 +407,8 @@ class DemoBackend extends http.BaseClient {
   // ------------------------------------------------------------------ payments
 
   Map<String, dynamic> _resolve(Map<String, dynamic> s, String qr) {
+    final link = _linkIntentQr(s, qr);
+    if (link != null) return _resolve(s, link);
     const prefix = 'swntq://pay/';
     if (!qr.startsWith(prefix)) throw _Err(400, 'invalid_qr', 'This is not an SWNTQ code');
     final rest = qr.substring(prefix.length);

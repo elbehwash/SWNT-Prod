@@ -1152,6 +1152,7 @@ extension _Pos on DemoBackend {
           'staffName': actor['name'], 'at': _now(), 'sessionId': sessionId, 'creditCode': creditCode,
         });
         o['refunded'] = (o['refunded'] as int) + amount;
+        if (o['eReceipt'] != null) _etaIssue(s, o, 'RETURN', 'R${(o['refunds'] as List).last['creditNoteNo']}', amount);
         _audit(p, actor, 'REFUND', 'order', id, {'amount': amount, 'method': method, 'reason': b['reason'], 'approvedBy': approver['name']});
         return view();
       case 'accept':
@@ -1189,6 +1190,7 @@ extension _Pos on DemoBackend {
     o.addAll({'status': 'PAID', 'receiptNo': _next(p, 'RECEIPT'), 'paidAt': _now(),
       'businessDate': session?['businessDate'] ?? _businessDate(p['settings'] as Map<String, dynamic>)});
     _consume(p, o, actor);
+    _etaIssue(s, o, 'SALE', '${o['receiptNo']}', o['total'] as int);
     _audit(p, actor, 'ORDER_PAID', 'order', o['id'] as String, {'receipt': o['receiptNo'], 'total': o['total']});
     _notice(s, o['merchantId'] as String, 'tables', {'orderId': o['id']});
   }

@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:swntq_core/swntq_core.dart';
 
 import 'common.dart';
@@ -64,12 +65,32 @@ class Receipt extends StatelessWidget {
           row('Refund CN#${r['creditNoteNo']} (${switch (r['method']) { 'CASH' => 'cash', 'CREDIT' => 'store credit', _ => 'SWNTQ' }})', '-${m(r['amount'] as int)}'),
           if (r['creditCode'] != null) row('  Store credit code', '${r['creditCode']}', bold),
         ],
+        if (order['eReceipt'] is Map) ...[
+          const Divider(color: Colors.black26),
+          ..._eReceipt((order['eReceipt'] as Map).cast<String, dynamic>(), mono, bold),
+        ],
         const SizedBox(height: 8),
         Text(settings['receiptFooter'] as String? ?? 'Thank you · شكرًا لزيارتكم', textAlign: TextAlign.center, style: mono),
         Text('Paid with SWNTQ · سونتك', textAlign: TextAlign.center, style: mono.copyWith(color: PosColors.brand)),
       ]),
     );
   }
+}
+
+/// ETA's part of the slip: the receipt's UUID and the QR anyone can scan to check it on the Tax Authority's portal.
+List<Widget> _eReceipt(Map<String, dynamic> e, TextStyle mono, TextStyle bold) {
+  final uuid = e['uuid'] as String?;
+  final url = e['shareUrl'] as String?;
+  return [
+    Text('ETA e-receipt · إيصال إلكتروني', textAlign: TextAlign.center, style: bold),
+    if (uuid == null)
+      Text(switch (e['status']) { 'SKIPPED' => 'Not sent to ETA', 'INVALID' => 'Rejected by ETA', _ => 'Sending to ETA…' },
+          textAlign: TextAlign.center, style: mono)
+    else ...[
+      Text(uuid, textAlign: TextAlign.center, style: mono.copyWith(fontSize: 9)),
+      if (url != null) Center(child: Padding(padding: const EdgeInsets.only(top: 6), child: QrImageView(data: url, size: 120))),
+    ],
+  ];
 }
 
 /// Opens a receipt in a dialog.

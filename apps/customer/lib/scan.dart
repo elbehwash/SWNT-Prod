@@ -5,11 +5,13 @@ import 'package:swntq_core/swntq_core.dart';
 import 'pay.dart';
 import 'shops.dart';
 
-/// Scans a merchant QR (static shop code or a one-time payment request) and opens the payment screen.
+/// Scans a merchant QR (static shop code, a one-time payment request or a payment link) and opens the payment screen.
 class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key, required this.api, this.egyptPost});
+  const ScanScreen({super.key, required this.api, this.egyptPost, this.initialCode});
   final ApiClient api;
   final Map<String, dynamic>? egyptPost;
+  /// A payment link to open at once (the app was started from the link).
+  final String? initialCode;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -18,6 +20,16 @@ class ScanScreen extends StatefulWidget {
 class _ScanScreenState extends State<ScanScreen> {
   late final _controller = MobileScannerController(formats: const [BarcodeFormat.qrCode], autoStart: widget.api.demoBackend == null);
   bool _handling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final code = widget.initialCode;
+    if (code != null) WidgetsBinding.instance.addPostFrameCallback((_) => _handle(code));
+  }
+
+  /// A shop or payment QR, or a payment link (https://pay.swntq.com/l/CODE) shared by WhatsApp or SMS.
+  static bool _isSwntq(String v) => v.startsWith('swntq://') || RegExp(r'/l/[A-Za-z0-9]{16}/?$').hasMatch(v);
 
   Future<void> _handle(String code) async {
     if (_handling) return;
@@ -54,7 +66,7 @@ class _ScanScreenState extends State<ScanScreen> {
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        content: TextField(controller: c, decoration: const InputDecoration(hintText: 'swntq://pay/…')),
+        content: TextField(controller: c, decoration: const InputDecoration(hintText: 'swntq://pay/… · https://pay.swntq.com/l/…')),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('OK'))],
       ),
     );
@@ -81,7 +93,7 @@ class _ScanScreenState extends State<ScanScreen> {
               controller: _controller,
               onDetect: (capture) {
                 final v = capture.barcodes.firstOrNull?.rawValue;
-                if (v != null && v.startsWith('swntq://')) _handle(v);
+                if (v != null && _isSwntq(v)) _handle(v);
               },
             ),
     );

@@ -586,6 +586,11 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> {
         if ((o['refunded'] as int? ?? 0) > 0)
           Row(children: [Expanded(child: Text(tr(context, 'Refunded', 'تم رده'))), Text(_egp(context, o['refunded'] as int))]),
         if (o['receiptNo'] != null) Text(tr(context, 'Receipt no. ${o['receiptNo']}', 'إيصال رقم ${o['receiptNo']}'), style: Theme.of(context).textTheme.bodySmall),
+        if (o['eReceipt'] is Map && (o['eReceipt'] as Map)['uuid'] != null) ...[
+          const SizedBox(height: 4),
+          Text(tr(context, 'ETA e-receipt', 'إيصال إلكتروني من مصلحة الضرائب'), style: Theme.of(context).textTheme.bodySmall),
+          SelectableText('${(o['eReceipt'] as Map)['shareUrl'] ?? (o['eReceipt'] as Map)['uuid']}', style: Theme.of(context).textTheme.bodySmall),
+        ],
         const SizedBox(height: 24),
         if (status == 'PLACED')
           FilledButton(key: const Key('pay-order'), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: _pay,
