@@ -144,6 +144,11 @@ class PaymentService(
     // ------------------------------------------------------------------ customer side
 
     fun resolve(qr: String): Payee {
+        PaymentLinkService.codeIn(qr)?.let { code ->
+            val id = jdbc.sql("SELECT id FROM payment_intent WHERE link_code = ?").param(code).query(UUID::class.java)
+                .optional().orElseThrow { NotFound("Payment link") }
+            return resolve(QrCodes.forIntent(id))
+        }
         val rest = qr.trim().removePrefix(QrCodes.PREFIX)
         return when {
             rest.startsWith("i/") -> {

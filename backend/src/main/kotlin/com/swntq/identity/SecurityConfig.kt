@@ -73,6 +73,8 @@ class SecurityConfig(private val props: SecurityProperties) {
                 it.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/prometheus").permitAll()
                 // Egypt Post's calls are authenticated by HMAC signature (and mutual TLS at the gateway), not by user tokens.
                 it.requestMatchers("/partner/egypt-post/**").permitAll()
+                // A payment link's preview page: who is asking and how much. Paying still needs the customer's sign-in.
+                it.requestMatchers(HttpMethod.GET, "/v1/links/*").permitAll()
                 // Back-office console: password + authenticator sign-in is public; everything else needs a console session.
                 it.requestMatchers("/v1/console-auth/login", "/v1/console-auth/mfa", "/v1/console-auth/enrol").permitAll()
                 it.requestMatchers("/v1/console-auth/**").hasRole("CONSOLE_VIEWER")

@@ -53,6 +53,7 @@ class Device(private val baseUrl: String, private val json: ObjectMapper, val ro
     fun get(path: String) = send(HttpRequest.newBuilder(URI(baseUrl + path)).GET(), null)
     fun post(path: String, body: Any) = send(HttpRequest.newBuilder(URI(baseUrl + path)), json.writeValueAsString(body))
     fun put(path: String, body: Any) = send(HttpRequest.newBuilder(URI(baseUrl + path)), json.writeValueAsString(body), "PUT")
+    fun delete(path: String) = send(HttpRequest.newBuilder(URI(baseUrl + path)).DELETE(), null)
 
     /** Signed request, as the apps send for payments and top-ups. */
     fun signedPost(path: String, body: Any, key: String = UUID.randomUUID().toString(), tamper: Boolean = false): Resp {

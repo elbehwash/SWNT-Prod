@@ -18,10 +18,12 @@ import java.time.Duration
  */
 @Component
 class EtaReceiptsIntegration : Integration {
+    companion object { const val KEY = "eta-ereceipt" }
+
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build()
 
     override val info = IntegrationInfo(
-        key = "eta-ereceipt",
+        key = KEY,
         name = "ETA e-receipts",
         category = Category.TAX,
         description = "Sends each POS sale to the Egyptian Tax Authority as an e-receipt (B2C).",
@@ -30,19 +32,21 @@ class EtaReceiptsIntegration : Integration {
                 default = "https://id.preprod.eta.gov.eg"),
             FieldSpec("apiUrl", "e-Receipt API URL", FieldType.URL, "ETA's e-receipt API.", required = true,
                 default = "https://api.preprod.invoicing.eta.gov.eg"),
-            FieldSpec("taxpayerRin", "Taxpayer registration number (RIN)", FieldType.TEXT, "SWNTQ's or the merchant's tax registration number.", requiredInLive = true),
-            FieldSpec("posSerial", "POS serial", FieldType.TEXT, "Serial of the POS registered with ETA.", requiredInLive = true),
+            FieldSpec("portalUrl", "Receipt portal URL", FieldType.URL, "Printed in each receipt's QR code so anyone can check the receipt.",
+                default = "https://preprod.invoicing.eta.gov.eg"),
+            FieldSpec("taxpayerRin", "Taxpayer registration number (RIN)", FieldType.TEXT, "A test POS for the connection test only. Merchants send receipts with their own."),
+            FieldSpec("posSerial", "POS serial", FieldType.TEXT, "Serial of the POS registered with ETA."),
             FieldSpec("posOsVersion", "POS OS version", FieldType.TEXT, default = "Android"),
-            FieldSpec("clientId", "Client ID", FieldType.TEXT, "From ETA's portal when the POS is registered.", requiredInLive = true),
-            FieldSpec("clientSecret", "Client secret", FieldType.SECRET, requiredInLive = true, minLength = 8),
-            FieldSpec("preSharedKey", "POS pre-shared key", FieldType.SECRET, requiredInLive = true, minLength = 4),
+            FieldSpec("clientId", "Client ID", FieldType.TEXT, "From ETA's portal when the POS is registered."),
+            FieldSpec("clientSecret", "Client secret", FieldType.SECRET, minLength = 8),
+            FieldSpec("preSharedKey", "POS pre-shared key", FieldType.SECRET, minLength = 4),
         ),
         docs = "https://sdk.invoicing.eta.gov.eg/ereceiptapi/01-authenticate-pos/",
-        status = "Credentials and connection test only. Sending receipts is built with the e-receipt module.",
+        status = "Each merchant enters its own tax registration and POS credentials in the merchant office; these are the shared ETA addresses and a test POS.",
     )
 
     override fun seed(env: Env): Map<String, String> = super.seed(env) + if (env == Env.LIVE) {
-        mapOf("identityUrl" to "https://id.eta.gov.eg", "apiUrl" to "https://api.invoicing.eta.gov.eg")
+        mapOf("identityUrl" to "https://id.eta.gov.eg", "apiUrl" to "https://api.invoicing.eta.gov.eg", "portalUrl" to "https://invoicing.eta.gov.eg")
     } else emptyMap()
 
     override fun health(cfg: IntegrationConfig) =

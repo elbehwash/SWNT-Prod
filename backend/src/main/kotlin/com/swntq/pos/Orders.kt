@@ -73,6 +73,8 @@ data class Order(
     val acceptBy: Instant?, val createdAt: Instant, val paidAt: Instant?, val version: Int, val lines: List<OrderLine>,
     val payments: List<OrderPayment>, val refunds: List<OrderRefund>,
     val merchantName: String? = null, val intentId: UUID? = null, val qr: String? = null,
+    /** The ETA e-receipt for this sale, once the merchant issues them. */
+    val eReceipt: com.swntq.integrations.EReceiptView? = null,
 )
 
 data class CashPaymentBody(val id: UUID, val amount: Long, val tendered: Long? = null)
@@ -102,6 +104,7 @@ class OrderService(
     private val events: ApplicationEventPublisher,
     private val tx: TransactionTemplate,
     private val clock: Clock,
+    private val integrations: com.swntq.integrations.IntegrationStore,
 ) : IntentPaidHook {
 
     // ------------------------------------------------------------------ reading
@@ -158,7 +161,9 @@ class OrderService(
                 rs.getTimestamp(7).toInstant(), rs.getString(8))
         }.list()
         val merchantName = merchants.find(UUID.fromString(head.merchantName!!))?.name
-        return head.copy(lines = lines, payments = payments, refunds = refundRows, merchantName = merchantName)
+        val portal = runCatching { integrations.config(com.swntq.integrations.EtaReceiptsIntegration.KEY).setting("portalUrl") }.getOrNull()
+        return head.copy(lines = lines, payments = payments, refunds = refundRows, merchantName = merchantName,
+            eReceipt = com.swntq.integrations.EtaReceiptService.viewFor(jdbc, portal, id))
     }
 
     fun list(merchantId: UUID, status: String?, date: LocalDate?, limit: Int): List<Order> {
@@ -509,6 +514,7 @@ class OrderService(
         jdbc.sql("UPDATE pos_order SET status = 'PAID', receipt_no = ?, business_date = ?, paid_at = ?, version = version + 1 WHERE id = ?")
             .args(receipt, Date.valueOf(businessDate), Timestamp.from(now), id).update()
         stock.consume(merchantId, id, actor?.staff?.id)
+        com.swntq.integrations.EtaReceiptService.queue(jdbc, merchantId, id, "SALE", receipt.toString())
         audit.log(actor, "ORDER_PAID", "order", id.toString(), mapOf("receipt" to receipt, "total" to o.total), merchantId)
         notice(merchantId, "tables", mapOf("orderId" to id))
     }
@@ -576,6 +582,7 @@ class OrderService(
             actor.staff.id, approver.id, creditId).update()
         for (rl in b.lines) jdbc.sql("UPDATE pos_order_line SET refunded_qty = refunded_qty + ? WHERE id = ?").args(rl.qty, rl.lineId).update()
         jdbc.sql("UPDATE pos_order SET refunded = refunded + ?, version = version + 1 WHERE id = ?").args(amount, id).update()
+        com.swntq.integrations.EtaReceiptService.queue(jdbc, actor.merchantId, id, "RETURN", "R$note", refundId = b.id)
         // Refunded stock goes back on the shelf.
         for (rl in b.lines) stock.restore(actor.merchantId, rl.lineId, rl.qty, actor.staff.id)
         audit.log(actor, "REFUND", "order", id.toString(), mapOf("amount" to amount, "method" to b.method, "creditNote" to note,

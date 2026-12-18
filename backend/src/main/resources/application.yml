@@ -52,6 +52,8 @@ swntq:
     stored-value: ${STORED_VALUE_ENABLED:false}
   jobs:
     enabled: ${JOBS_ENABLED:true}
+  links:
+    base-url: ${PAYMENT_LINK_BASE_URL:https://pay.swntq.com}
   db:
     read-url: ${DB_READ_URL:}           # Postgres replicas for history and reports; empty = primary
     read-pool-size: ${DB_READ_POOL:20}
