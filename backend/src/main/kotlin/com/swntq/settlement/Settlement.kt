@@ -46,7 +46,11 @@ data class SettlementReportView(
     val businessDate: LocalDate, val cashCount: Int, val cashAmount: Long, val cashFees: Long, val debitCount: Int,
     val debitAmount: Long, val debitFees: Long, val expectedNetToBank: Long, val expectedValueDate: LocalDate,
     val submitStatus: String,
+    val refundCount: Int = 0, val refundAmount: Long = 0, val reversalCount: Int = 0, val swntqFees: Long = 0, val feeShare: Long = 0,
+    val sha256: String? = null, val sentVia: String? = null, val sentNote: String? = null, val submittedAt: java.time.Instant? = null,
 )
+
+data class MarkSentBody(val via: String, val note: String? = null)
 
 data class ReconException(
     val id: UUID, val businessDate: LocalDate, val kind: String, val detail: String, val amountOurs: Long?,
@@ -193,61 +197,144 @@ class SettlementService(
 
     // ------------------------------------------------------------------ 2. report to Egypt Post
 
+    /**
+     * The daily reconciliation file for business date [b] (version 2). One row per movement, the same columns on every row:
+     * `record,reference,kind,channel,count,amount,ep_fee,swntq_fee,ep_share` (amounts in piastres). Rows: H (header),
+     * D (one movement), T (a total). Kinds: CASH_COLLECTION, IN_APP_DEBIT (channel QR or LINK), REVERSED_DEBIT (a debit
+     * Egypt Post approved and SWNTQ reversed because it could not record it), REFUND_TO_POST_ACCOUNT, MERCHANT_TRANSFER.
+     * Egypt Post has no API to receive it yet: then it is READY, staff download it and record that they sent it (SENT).
+     */
     fun report(b: LocalDate): SettlementReportView {
         val d = Date.valueOf(b)
-        val cash = jdbc.sql("SELECT COUNT(*), COALESCE(SUM(amount), 0), COALESCE(SUM(ep_fee), 0) FROM cash_collection WHERE business_date = ?")
-            .args(d).query { rs, _ -> Triple(rs.getInt(1), rs.getLong(2), rs.getLong(3)) }.single()!!
-        val debit = jdbc.sql(
-            "SELECT COUNT(*), COALESCE(SUM(amount), 0), COALESCE(SUM(ep_fee), 0) FROM payment WHERE business_date = ? AND source = 'EGYPT_POST_ACCOUNT'",
-        ).args(d).query { rs, _ -> Triple(rs.getInt(1), rs.getLong(2), rs.getLong(3)) }.single()!!
-        val expectedNet = cash.second - cash.third
         val valueDate = days.nextWorkingDay(b)
+        // Cairo days that roll into business date b: the day after the previous working day, up to and including b.
+        val from = days.previousWorkingDay(b).plusDays(1).atStartOfDay(CAIRO).toInstant()
+        val until = b.plusDays(1).atStartOfDay(CAIRO).toInstant()
+        val rows = mutableListOf<List<Any?>>()
+        fun d(ref: String?, kind: String, channel: String, amount: Long, epFee: Long = 0, swntqFee: Long = 0, share: Long = 0) {
+            rows += listOf("D", ref ?: "", kind, channel, 1, amount, epFee, swntqFee, share)
+        }
+
+        val cash = jdbc.sql("SELECT ep_collection_ref, amount, ep_fee FROM cash_collection WHERE business_date = ? ORDER BY ep_collection_ref").args(d)
+            .query { rs, _ -> Triple(rs.getString(1), rs.getLong(2), rs.getLong(3)) }.list()
+        cash.forEach { d(it.first, "CASH_COLLECTION", "POST_COUNTER", it.second, it.third) }
+
+        data class Debit(val ref: String?, val channel: String, val amount: Long, val epFee: Long, val fee: Long, val share: Long)
+        val debits = jdbc.sql(
+            """SELECT p.ep_debit_ref, COALESCE(i.kind, 'QR'), p.amount, p.ep_fee, p.fee, p.ep_share FROM payment p
+               LEFT JOIN payment_intent i ON i.id = p.intent_id
+               WHERE p.business_date = ? AND p.source = 'EGYPT_POST_ACCOUNT' ORDER BY p.ep_debit_ref""",
+        ).args(d).query { rs, _ -> Debit(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)) }.list()
+        debits.forEach { d(it.ref, "IN_APP_DEBIT", it.channel, it.amount, it.epFee, it.fee, it.share) }
+
+        // Debits Egypt Post approved and SWNTQ then reversed: Egypt Post's statement shows both legs, so ours must too.
+        val reversals = jdbc.sql(
+            """SELECT o.external_ref, o.amount FROM rail_transaction r
+               JOIN rail_transaction o ON o.rail = r.rail AND o.operation = 'DEBIT_CUSTOMER' AND o.status = 'SUCCESS'
+                AND o.idempotency_key = r.request::jsonb ->> 'originalIdempotencyKey'
+               WHERE r.rail = 'EGYPT_POST' AND r.operation = 'REVERSE_DEBIT' AND r.status = 'SUCCESS'
+                 AND r.created_at >= ? AND r.created_at < ? ORDER BY o.external_ref""",
+        ).args(java.sql.Timestamp.from(from), java.sql.Timestamp.from(until))
+            .query { rs, _ -> (rs.getString(1) ?: "") to rs.getLong(2) }.list()
+        reversals.forEach { d(it.first, "REVERSED_DEBIT", "SYSTEM", it.second) }
+
+        data class Refund(val ref: String?, val amount: Long, val fee: Long, val share: Long)
+        val refunds = jdbc.sql(
+            """SELECT ep_transfer_ref, amount, fee_returned, ep_share_returned FROM payment_refund
+               WHERE business_date = ? AND refunded_to = 'EGYPT_POST_ACCOUNT' ORDER BY ep_transfer_ref""",
+        ).args(d).query { rs, _ -> Refund(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)) }.list()
+        refunds.forEach { d(it.ref, "REFUND_TO_POST_ACCOUNT", "MERCHANT", it.amount, 0, it.fee, it.share) }
+
+        val transfers = jdbc.sql(
+            """SELECT p.external_ref, p.amount FROM merchant_payout p JOIN settlement_batch s ON s.id = p.batch_id
+               WHERE s.business_date = ? AND p.status = 'PAID' ORDER BY p.external_ref""",
+        ).args(d).query { rs, _ -> rs.getString(1) to rs.getLong(2) }.list()
+        transfers.forEach { d(it.first, "MERCHANT_TRANSFER", "SETTLEMENT", it.second) }
+
+        val cashAmount = cash.sumOf { it.second }; val cashFees = cash.sumOf { it.third }
+        val debitAmount = debits.sumOf { it.amount }; val debitFees = debits.sumOf { it.epFee }
+        val swntqFees = debits.sumOf { it.fee } - refunds.sumOf { it.fee }
+        // Egypt Post's share of SWNTQ's merchant fees on this business date (EGYPT_POST_FEE_SHARE), net of every refund.
+        val share = jdbc.sql(
+            """SELECT COALESCE((SELECT SUM(ep_share) FROM payment WHERE business_date = ?), 0)
+                    - COALESCE((SELECT SUM(ep_share_returned) FROM payment_refund WHERE business_date = ?), 0)""",
+        ).args(d, d).query(Long::class.java).single()
+        val expectedNet = cashAmount - cashFees
+        fun t(kind: String, count: Int, amount: Long, epFee: Long = 0, swntqFee: Long = 0, share: Long = 0) {
+            rows += listOf("T", b, kind, "", count, amount, epFee, swntqFee, share)
+        }
+        t("CASH_TOTAL", cash.size, cashAmount, cashFees)
+        t("IN_APP_DEBIT_TOTAL", debits.size, debitAmount, debitFees, debits.sumOf { it.fee }, debits.sumOf { it.share })
+        t("REVERSED_DEBIT_TOTAL", reversals.size, reversals.sumOf { it.second })
+        t("REFUND_TOTAL", refunds.size, refunds.sumOf { it.amount }, 0, refunds.sumOf { it.fee }, refunds.sumOf { it.share })
+        t("MERCHANT_TRANSFER_TOTAL", transfers.size, transfers.sumOf { it.second })
+        t("FEE_SHARE_TO_EGYPT_POST", 0, share)
+        rows += listOf("T", valueDate, "EXPECTED_NET_TO_BANK", "", 0, expectedNet, 0, 0, 0)
 
         val csv = buildString {
-            appendLine("record,reference,kind,amount_piastres,fee_piastres")
-            jdbc.sql("SELECT ep_collection_ref, amount, ep_fee FROM cash_collection WHERE business_date = ? ORDER BY ep_collection_ref").args(d)
-                .query { rs, _ -> "D,${rs.getString(1)},CASH_COLLECTION,${rs.getLong(2)},${rs.getLong(3)}" }.list().forEach(::appendLine)
-            jdbc.sql("SELECT ep_debit_ref, amount, ep_fee FROM payment WHERE business_date = ? AND source = 'EGYPT_POST_ACCOUNT' ORDER BY ep_debit_ref").args(d)
-                .query { rs, _ -> "D,${rs.getString(1)},IN_APP_DEBIT,${rs.getLong(2)},${rs.getLong(3)}" }.list().forEach(::appendLine)
-            jdbc.sql(
-                """SELECT p.external_ref, p.amount FROM merchant_payout p JOIN settlement_batch s ON s.id = p.batch_id
-                   WHERE s.business_date = ? AND p.status = 'PAID' ORDER BY p.external_ref""",
-            ).args(d).query { rs, _ -> "D,${rs.getString(1)},MERCHANT_TRANSFER,${rs.getLong(2)},0" }.list().forEach(::appendLine)
-            appendLine("T,$b,CASH_TOTAL,${cash.second},${cash.third}")
-            appendLine("T,$b,IN_APP_DEBIT_TOTAL,${debit.second},${debit.third}")
-            // Egypt Post's share of SWNTQ's merchant fees on this business date (EGYPT_POST_FEE_SHARE), net of refunds.
-            val share = jdbc.sql(
-                """SELECT COALESCE((SELECT SUM(ep_share) FROM payment WHERE business_date = ?), 0)
-                        - COALESCE((SELECT SUM(ep_share_returned) FROM payment_refund WHERE business_date = ?), 0)""",
-            ).args(d, d).query(Long::class.java).single()
-            appendLine("T,$b,FEE_SHARE_TO_EGYPT_POST,$share,0")
-            appendLine("T,$valueDate,EXPECTED_NET_TO_BANK,$expectedNet,0")
+            appendLine("record,reference,kind,channel,count,amount,ep_fee,swntq_fee,ep_share")
+            appendLine(csvRow(listOf("H", "SWNTQ-DAILY-RECON-2", b, valueDate, rows.count { it[0] == "D" }, 0, 0, 0, 0)))
+            rows.forEach { appendLine(csvRow(it)) }
         }
+        val sha = com.swntq.common.Hashing.sha256Hex(csv)
+        val before = jdbc.sql("SELECT submit_status, sha256 FROM settlement_report WHERE business_date = ?").args(d)
+            .query { rs, _ -> rs.getString(1) to rs.getString(2) }.optional().orElse(null)
         jdbc.sql(
             """INSERT INTO settlement_report (business_date, cash_count, cash_amount, cash_fees, debit_count, debit_amount, debit_fees,
-               expected_net_to_bank, expected_value_date, content) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               expected_net_to_bank, expected_value_date, content, refund_count, refund_amount, reversal_count, swntq_fees, fee_share, sha256)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT (business_date) DO UPDATE SET cash_count = EXCLUDED.cash_count, cash_amount = EXCLUDED.cash_amount,
                cash_fees = EXCLUDED.cash_fees, debit_count = EXCLUDED.debit_count, debit_amount = EXCLUDED.debit_amount,
                debit_fees = EXCLUDED.debit_fees, expected_net_to_bank = EXCLUDED.expected_net_to_bank,
-               expected_value_date = EXCLUDED.expected_value_date, content = EXCLUDED.content, generated_at = now()""",
-        ).args(d, cash.first, cash.second, cash.third, debit.first, debit.second, debit.third, expectedNet, Date.valueOf(valueDate), csv).update()
+               expected_value_date = EXCLUDED.expected_value_date, content = EXCLUDED.content, refund_count = EXCLUDED.refund_count,
+               refund_amount = EXCLUDED.refund_amount, reversal_count = EXCLUDED.reversal_count, swntq_fees = EXCLUDED.swntq_fees,
+               fee_share = EXCLUDED.fee_share, sha256 = EXCLUDED.sha256, generated_at = now()""",
+        ).args(d, cash.size, cashAmount, cashFees, debits.size, debitAmount, debitFees, expectedNet, Date.valueOf(valueDate), csv,
+            refunds.size, refunds.sumOf { it.amount }, reversals.size, swntqFees, share, sha).update()
 
-        val status = if (rails.submitSettlementReport(b, csv) is RailResult.Success) "SUBMITTED" else "FAILED"
-        jdbc.sql("UPDATE settlement_report SET submit_status = ?, submitted_at = CASE WHEN ? = 'SUBMITTED' THEN now() END WHERE business_date = ?")
-            .args(status, status, d).update()
-        return SettlementReportView(b, cash.first, cash.second, cash.third, debit.first, debit.second, debit.third, expectedNet, valueDate, status)
+        // The same file already went out (by API or by hand): leave its status alone.
+        if (before != null && before.second == sha && before.first in setOf("SUBMITTED", "SENT")) return view(b)
+        val status = when (val r = rails.submitSettlementReport(b, csv)) {
+            is RailResult.Success -> "SUBMITTED"
+            is RailResult.Unavailable -> if (r.unsupported) "READY" else "FAILED"
+            is RailResult.Declined -> "FAILED"
+        }
+        jdbc.sql(
+            """UPDATE settlement_report SET submit_status = ?, submitted_at = CASE WHEN ? = 'SUBMITTED' THEN now() END,
+               sent_by = NULL, sent_via = NULL, sent_note = NULL WHERE business_date = ?""",
+        ).args(status, status, d).update()
+        return view(b)
     }
 
+    /** Staff sent the READY file to Egypt Post themselves (e-mail, portal, by hand): record how and by whom. */
+    fun markSent(b: LocalDate, body: MarkSentBody, by: UUID): SettlementReportView {
+        val via = body.via.trim()
+        if (via.isEmpty() || via.length > 40) throw com.swntq.common.BadRequest("via_required", "Say how the report was sent (up to 40 characters)")
+        val n = jdbc.sql(
+            """UPDATE settlement_report SET submit_status = 'SENT', submitted_at = now(), sent_by = ?, sent_via = ?, sent_note = ?
+               WHERE business_date = ? AND submit_status IN ('READY', 'FAILED')""",
+        ).args(by, via, body.note?.trim()?.take(200), Date.valueOf(b)).update()
+        if (n == 0) throw com.swntq.common.Conflict("report_not_ready", "This report is not waiting to be sent")
+        return view(b)
+    }
+
+    private val reportColumns = """business_date, cash_count, cash_amount, cash_fees, debit_count, debit_amount, debit_fees, expected_net_to_bank,
+               expected_value_date, submit_status, refund_count, refund_amount, reversal_count, swntq_fees, fee_share, sha256, sent_via,
+               sent_note, submitted_at"""
+
+    private fun reportView(rs: java.sql.ResultSet) = SettlementReportView(
+        rs.getDate(1).toLocalDate(), rs.getInt(2), rs.getLong(3), rs.getLong(4), rs.getInt(5), rs.getLong(6), rs.getLong(7),
+        rs.getLong(8), rs.getDate(9).toLocalDate(), rs.getString(10), rs.getInt(11), rs.getLong(12), rs.getInt(13), rs.getLong(14),
+        rs.getLong(15), rs.getString(16), rs.getString(17), rs.getString(18), rs.getTimestamp(19)?.toInstant(),
+    )
+
+    fun view(b: LocalDate): SettlementReportView =
+        jdbc.sql("SELECT $reportColumns FROM settlement_report WHERE business_date = ?").args(Date.valueOf(b))
+            .query { rs, _ -> reportView(rs) }.optional().orElseThrow { NotFound("Settlement report") }!!
+
     fun reports(limit: Int): List<SettlementReportView> =
-        jdbc.sql(
-            """SELECT business_date, cash_count, cash_amount, cash_fees, debit_count, debit_amount, debit_fees, expected_net_to_bank,
-               expected_value_date, submit_status FROM settlement_report ORDER BY business_date DESC LIMIT ?""",
-        ).args(limit.coerceIn(1, 365)).query { rs, _ ->
-            SettlementReportView(
-                rs.getDate(1).toLocalDate(), rs.getInt(2), rs.getLong(3), rs.getLong(4), rs.getInt(5), rs.getLong(6), rs.getLong(7),
-                rs.getLong(8), rs.getDate(9).toLocalDate(), rs.getString(10),
-            )
-        }.list()
+        jdbc.sql("SELECT $reportColumns FROM settlement_report ORDER BY business_date DESC LIMIT ?")
+            .args(limit.coerceIn(1, 365)).query { rs, _ -> reportView(rs) }.list()
 
     fun reportCsv(b: LocalDate): String =
         jdbc.sql("SELECT content FROM settlement_report WHERE business_date = ?").args(Date.valueOf(b)).query(String::class.java)
@@ -380,7 +467,18 @@ class SettlementController(private val settlement: SettlementService, private va
     fun reports(@RequestParam(defaultValue = "30") limit: Int) = settlement.reports(limit)
 
     @GetMapping("/report.csv", produces = ["text/csv"])
-    fun csv(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate) = settlement.reportCsv(date)
+    fun csv(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate, @RequestParam(defaultValue = "false") download: Boolean) =
+        org.springframework.http.ResponseEntity.ok().apply {
+            if (download) header("Content-Disposition", "attachment; filename=\"swntq-daily-recon-$date.csv\"")
+        }.body(settlement.reportCsv(date))
+
+    @PostMapping("/reports/{date}/sent")
+    fun sent(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate, @RequestBody body: MarkSentBody, req: HttpServletRequest) =
+        consoleCaller(req).let { c ->
+            settlement.markSent(date, body, c.adminId).also {
+                audit.record(c, "SETTLEMENT_REPORT_SENT_BY_HAND", "settlement:$date", mapOf("via" to body.via, "sha256" to it.sha256))
+            }
+        }
 
     @PostMapping("/reconcile")
     fun reconcile(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate, req: HttpServletRequest) =
@@ -394,4 +492,11 @@ class SettlementController(private val settlement: SettlementService, private va
         settlement.resolve(id, body).also {
             audit.record(consoleCaller(req), "SETTLEMENT_EXCEPTION_${body.status.uppercase()}", "settlement-exception:$id", mapOf("resolution" to body.resolution))
         }
+}
+
+/** One CSV row: fields with a comma, quote or line break are quoted, and a leading = + - @ is defused for spreadsheets. */
+internal fun csvRow(fields: List<Any?>): String = fields.joinToString(",") { f ->
+    var v = f?.toString() ?: ""
+    if (f is String && v.isNotEmpty() && v[0] in "=+-@") v = "'$v"
+    if (v.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + v.replace("\"", "\"\"") + "\"" else v
 }

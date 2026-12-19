@@ -56,7 +56,8 @@ interface EgyptPostGateway {
 sealed interface RailResult<out T> {
     data class Success<T>(val value: T) : RailResult<T>
     data class Declined(val code: String, val reason: String) : RailResult<Nothing>
-    data class Unavailable(val reason: String) : RailResult<Nothing>
+    /** [unsupported]: Egypt Post has no API for this operation yet. Not a failure: it never trips the circuit breaker. */
+    data class Unavailable(val reason: String, val unsupported: Boolean = false) : RailResult<Nothing>
 }
 
 enum class MandateStatus { PENDING, ACTIVE, REJECTED, REVOKED }

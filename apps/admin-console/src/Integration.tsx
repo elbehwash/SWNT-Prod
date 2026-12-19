@@ -437,7 +437,24 @@ function Settlement() {
   const [fix, setFix] = useState<ReconException | null>(null)
   const [resolution, setResolution] = useState('')
   const [outcome, setOutcome] = useState('RESOLVED')
+  const [sending, setSending] = useState<Report | null>(null)
+  const [via, setVia] = useState('')
+  const [sentNote, setSentNote] = useState('')
   const { busy, run } = useAction()
+
+  const download = (date: string) => get<string>(`/v1/admin/settlement/report.csv?date=${date}&download=true`).then(text => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+    a.download = `swntq-daily-recon-${date}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  })
+
+  const markSent = (e: FormEvent) => {
+    e.preventDefault()
+    run(() => post(`/v1/admin/settlement/reports/${sending!.businessDate}/sent`, { via, note: sentNote || null }), 'Recorded as sent')
+      .then(ok => { if (ok) { setSending(null); setVia(''); setSentNote(''); reports.reload() } })
+  }
 
   const resolve = (e: FormEvent) => {
     e.preventDefault()
@@ -461,23 +478,38 @@ function Settlement() {
         )}
       </section>
       <section className="stack">
-        <h2>Daily reports sent to Egypt Post</h2>
-        <p className="muted small" style={{ margin: 0 }}>Sent each working morning for the day before. Egypt Post transfers cash collections minus its fees to SWNTQ's bank on the next working day (T+1).</p>
+        <h2>Daily reports for Egypt Post</h2>
+        <p className="muted small" style={{ margin: 0 }}>Made each working morning for the day before: every debit (QR and payment links), reversal, refund and transfer, with SWNTQ's fee and Egypt Post's share on each line. Until Egypt Post has an API to receive it, a report shows <b>Ready</b>: download it, send it, then record how you sent it.</p>
         {!reports.data ? <Loading error={reports.error} /> : (
           <div className="scroll"><table>
-            <thead><tr><th>Business day</th><th className="num">Cash top-ups</th><th className="num">Egypt Post fees</th><th className="num">In-app debits</th><th className="num">Due to bank</th><th>Value date</th><th>Sent</th><th></th></tr></thead>
+            <thead><tr><th>Business day</th><th className="num">In-app debits</th><th className="num">Refunds</th><th className="num">SWNTQ fees</th><th className="num">Egypt Post share</th><th className="num">Cash top-ups</th><th className="num">Due to bank</th><th>Status</th><th></th></tr></thead>
             <tbody>{reports.data.map(r => (
               <tr key={r.businessDate}><td style={{ whiteSpace: 'nowrap' }}>{businessDay(r.businessDate)}</td>
-                <td className="num">{egp(r.cashAmount)}<div className="small muted">{r.cashCount} top-ups</div></td><td className="num">{egp(r.cashFees + r.debitFees)}</td>
-                <td className="num">{egp(r.debitAmount)}<div className="small muted">{r.debitCount} payments</div></td><td className="num"><b>{egp(r.expectedNetToBank)}</b></td>
-                <td style={{ whiteSpace: 'nowrap' }}>{businessDay(r.expectedValueDate)}</td><td><Pill v={r.submitStatus} /></td>
-                <td><button className="link" onClick={() => get<string>('/v1/admin/settlement/report.csv?date=' + r.businessDate).then(text => setCsv({ date: r.businessDate, text }))}>CSV</button></td></tr>
+                <td className="num">{egp(r.debitAmount)}<div className="small muted">{r.debitCount} payments{r.reversalCount ? ` · ${r.reversalCount} reversed` : ''}</div></td>
+                <td className="num">{egp(r.refundAmount ?? 0)}<div className="small muted">{r.refundCount ?? 0} refunds</div></td>
+                <td className="num">{egp(r.swntqFees ?? 0)}</td><td className="num">{egp(r.feeShare ?? 0)}</td>
+                <td className="num">{egp(r.cashAmount)}<div className="small muted">{r.cashCount} top-ups</div></td>
+                <td className="num"><b>{egp(r.expectedNetToBank)}</b><div className="small muted">{businessDay(r.expectedValueDate)}</div></td>
+                <td><Pill v={r.submitStatus} />{r.sentVia && <div className="small muted">{r.sentVia}</div>}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <button className="link" onClick={() => get<string>('/v1/admin/settlement/report.csv?date=' + r.businessDate).then(text => setCsv({ date: r.businessDate, text }))}>View</button>{' '}
+                  <button className="link" onClick={() => download(r.businessDate)}>Download</button>{' '}
+                  {can(me, 'OPERATOR') && (r.submitStatus === 'READY' || r.submitStatus === 'FAILED') && <button onClick={() => setSending(r)}>Mark as sent…</button>}
+                </td></tr>
             ))}</tbody>
           </table></div>
         )}
       </section>
       <Modal open={!!csv} title={csv ? 'Report for ' + businessDay(csv.date) : ''} onClose={() => setCsv(null)}>
         <pre>{csv?.text}</pre><div className="row">{csv && <Copy text={csv.text} />}<button onClick={() => setCsv(null)}>Close</button></div>
+      </Modal>
+      <Modal open={!!sending} title={sending ? 'Record the report for ' + businessDay(sending.businessDate) + ' as sent' : ''} onClose={() => setSending(null)}>
+        <form onSubmit={markSent} className="stack">
+          <p className="small" style={{ margin: 0 }}>Fingerprint (SHA-256) of the file you sent: <code style={{ wordBreak: 'break-all' }}>{sending?.sha256}</code></p>
+          <div><label htmlFor="via">How it was sent</label><input id="via" value={via} onChange={e => setVia(e.target.value)} required maxLength={40} placeholder="e.g. e-mail to the settlement desk" /></div>
+          <div><label htmlFor="sn">Note (optional)</label><input id="sn" value={sentNote} onChange={e => setSentNote(e.target.value)} maxLength={200} /></div>
+          <div className="row"><button className="primary" disabled={busy}>Record as sent</button><button type="button" onClick={() => setSending(null)}>Cancel</button></div>
+        </form>
       </Modal>
       <Modal open={!!fix} title="Close this difference" onClose={() => setFix(null)}>
         <form onSubmit={resolve} className="stack">

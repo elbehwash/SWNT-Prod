@@ -58,6 +58,8 @@ export interface FeeRule {
 export interface Report {
   businessDate: string; cashCount: number; cashAmount: number; cashFees: number; debitCount: number; debitAmount: number
   debitFees: number; expectedNetToBank: number; expectedValueDate: string; submitStatus: string
+  refundCount?: number; refundAmount?: number; reversalCount?: number; swntqFees?: number; feeShare?: number
+  sha256?: string | null; sentVia?: string | null; sentNote?: string | null; submittedAt?: string | null
 }
 export interface ReconException {
   id: string; businessDate: string; kind: string; detail: string; amountOurs: number | null; amountTheirs: number | null

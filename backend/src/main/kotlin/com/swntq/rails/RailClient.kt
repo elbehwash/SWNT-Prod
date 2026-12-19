@@ -70,8 +70,13 @@ class RailClient(
             } catch (e: TimeoutException) {
                 trip(cfg); RailResult.Unavailable("Egypt Post timed out")
             } catch (e: Exception) {
-                log.warn("Egypt Post call {} failed", op, e)
-                trip(cfg); RailResult.Unavailable("Egypt Post error: ${e.cause?.message ?: e.message}")
+                if (e.cause is UnsupportedOperationException) {
+                    // An operation Egypt Post has no endpoint for yet: say so, and leave the breaker alone so payments keep working.
+                    RailResult.Unavailable("Egypt Post has no API for this yet", unsupported = true)
+                } else {
+                    log.warn("Egypt Post call {} failed", op, e)
+                    trip(cfg); RailResult.Unavailable("Egypt Post error: ${e.cause?.message ?: e.message}")
+                }
             }
         } finally {
             inFlight.release()
