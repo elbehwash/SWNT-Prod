@@ -11,6 +11,13 @@ object Hashing {
     fun sha256Hex(value: String): String = HexFormat.of().formatHex(sha256(value.toByteArray()))
     fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
 
+    /** Keyed hash: unlike a plain SHA-256, a leaked table of short codes cannot be reversed by trying every value. */
+    fun hmacSha256Hex(key: String, value: String): String {
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(key.toByteArray(), "HmacSHA256"))
+        return HexFormat.of().formatHex(mac.doFinal(value.toByteArray()))
+    }
+
     fun randomToken(bytes: Int = 32): String {
         val b = ByteArray(bytes); random.nextBytes(b)
         return Base64.getUrlEncoder().withoutPadding().encodeToString(b)

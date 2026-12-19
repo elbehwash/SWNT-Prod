@@ -41,7 +41,14 @@ data class SecurityProperties(
 )
 
 @Configuration
-class SecurityConfig(private val props: SecurityProperties) {
+class SecurityConfig(private val props: SecurityProperties, rails: com.swntq.rails.RailsProperties) {
+    init {
+        // Test switches must never reach real money: refuse to start rather than hand out sign-in codes or skip signatures.
+        if (rails.egyptPost.mode == "live") {
+            require(!props.otpDevEcho) { "OTP_DEV_ECHO must be false when Egypt Post mode is live" }
+            require(props.requireDeviceSignature) { "Device signatures cannot be switched off when Egypt Post mode is live" }
+        }
+    }
     private val key by lazy {
         require(props.jwtSecret.length >= 32) { "swntq.security.jwt-secret must be at least 32 characters" }
         SecretKeySpec(props.jwtSecret.toByteArray(), "HmacSHA256")

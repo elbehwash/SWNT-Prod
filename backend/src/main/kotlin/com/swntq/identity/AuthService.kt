@@ -48,6 +48,8 @@ class AuthService(
     private val log = LoggerFactory.getLogger(javaClass)
     private val argon = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()
     private val otpTtl = Duration.ofMinutes(5)
+    // Six digits are few: keyed with the pepper so a copy of otp_challenge does not give away live codes.
+    private fun otpHash(phone: String, code: String) = Hashing.hmacSha256Hex(props.lookupPepper, "otp:$phone:$code")
 
     // ------------------------------------------------------------------ OTP sign-in
 
@@ -58,7 +60,7 @@ class AuthService(
         jdbc.sql(
             """INSERT INTO otp_challenge (phone, code_hash, attempts, expires_at) VALUES (?, ?, 0, ?)
                ON CONFLICT (phone) DO UPDATE SET code_hash = EXCLUDED.code_hash, attempts = 0, expires_at = EXCLUDED.expires_at""",
-        ).args(phone, Hashing.sha256Hex("$phone:$code"), Timestamp.from(clock.instant().plus(otpTtl))).update()
+        ).args(phone, otpHash(phone, code), Timestamp.from(clock.instant().plus(otpTtl))).update()
         sms.send(phone, "SWNTQ code: $code. Do not share it with anyone.")
         return OtpRequested(otpTtl.seconds, if (props.otpDevEcho) code else null)
     }
@@ -73,7 +75,7 @@ class AuthService(
                 .param(phone).query { rs, _ -> Triple(rs.getString(1), rs.getInt(2), rs.getTimestamp(3).toInstant()) }
                 .optional().orElse(null) ?: return@execute false
             if (row.second >= 5 || row.third.isBefore(clock.instant())) return@execute false
-            if (!Hashing.safeEquals(row.first, Hashing.sha256Hex("$phone:$code"))) {
+            if (!Hashing.safeEquals(row.first, otpHash(phone, code))) {
                 jdbc.sql("UPDATE otp_challenge SET attempts = attempts + 1 WHERE phone = ?").param(phone).update()
                 return@execute false
             }

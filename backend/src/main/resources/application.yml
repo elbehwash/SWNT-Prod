@@ -33,8 +33,12 @@ spring:
 
 server:
   shutdown: graceful
-  # Behind the gateway: trust X-Forwarded-* only from it (the network policy allows nothing else in).
-  forward-headers-strategy: framework
+  # Behind the gateway. Tomcat reads X-Forwarded-For from the right and stops at the first address that is not one of
+  # our proxies, so a client cannot pick its own address (and dodge per-address limits) by sending the header itself.
+  # Spring's "framework" strategy took the left-most value, which the client controls.
+  forward-headers-strategy: native
+  # Our proxies = Tomcat's default private ranges (10/8, 172.16/12, 192.168/16, 100.64/10, loopback). Narrow them with
+  # SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES (a regex) if the pod network is wider.
 
 management:
   # Separate port: never exposed through the gateway, only to the kubelet and Prometheus.

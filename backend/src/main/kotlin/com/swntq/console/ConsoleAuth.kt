@@ -379,8 +379,8 @@ fun consoleCaller(req: HttpServletRequest): ConsoleCaller {
     )
 }
 
-/** The proxy in front of the console (HAProxy) sets X-Forwarded-For; only its first hop is trusted there. */
-fun clientIp(req: HttpServletRequest): String? = req.getHeader("X-Forwarded-For")?.substringBefore(',')?.trim()?.take(64) ?: req.remoteAddr
+/** The client's address as Tomcat resolved it from X-Forwarded-For (right to left, trusted proxies only). Never read the header here: its left end is whatever the client sent. */
+fun clientIp(req: HttpServletRequest): String? = req.remoteAddr?.take(64)
 
 /** Ends console requests whose session was signed out, disabled or idle, even if the access token has not expired. */
 @Configuration
