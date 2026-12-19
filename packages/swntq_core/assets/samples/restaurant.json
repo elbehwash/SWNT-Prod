@@ -1,0 +1,360 @@
+{
+ "categories": [
+  {
+   "name": "Grills",
+   "color": "#E4572E",
+   "products": [
+    {
+     "name": "Mixed grill plate",
+     "price": 32000,
+     "options": [
+      {
+       "id": "extras",
+       "name": "Extras",
+       "min": 0,
+       "max": 3,
+       "options": [
+        {
+         "id": "cheese",
+         "name": "Extra cheese",
+         "price": 1000
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Chicken shish tawook",
+     "price": 21000,
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "r",
+         "name": "Regular",
+         "price": 0
+        },
+        {
+         "id": "l",
+         "name": "Large",
+         "price": 1500
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Kofta sandwich",
+     "price": 9500,
+     "options": [
+      {
+       "id": "extras",
+       "name": "Extras",
+       "min": 0,
+       "max": 3,
+       "options": [
+        {
+         "id": "cheese",
+         "name": "Extra cheese",
+         "price": 1000
+        },
+        {
+         "id": "egg",
+         "name": "Egg",
+         "price": 800
+        },
+        {
+         "id": "jalapeno",
+         "name": "Jalapeño",
+         "price": 500
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Egyptian classics",
+   "color": "#F3A712",
+   "products": [
+    {
+     "name": "Koshari",
+     "price": 6500,
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "r",
+         "name": "Regular",
+         "price": 0
+        },
+        {
+         "id": "l",
+         "name": "Large",
+         "price": 1500
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Ful medames",
+     "price": 4000,
+     "options": [
+      {
+       "id": "extras",
+       "name": "Extras",
+       "min": 0,
+       "max": 3,
+       "options": [
+        {
+         "id": "cheese",
+         "name": "Extra cheese",
+         "price": 1000
+        },
+        {
+         "id": "egg",
+         "name": "Egg",
+         "price": 800
+        },
+        {
+         "id": "jalapeno",
+         "name": "Jalapeño",
+         "price": 500
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Ta'ameya plate",
+     "price": 4500
+    },
+    {
+     "name": "Molokhia with rice",
+     "price": 11000
+    }
+   ]
+  },
+  {
+   "name": "Drinks",
+   "color": "#29335C",
+   "products": [
+    {
+     "name": "Fresh mango juice",
+     "price": 6000,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "r",
+         "name": "Regular",
+         "price": 0
+        },
+        {
+         "id": "l",
+         "name": "Large",
+         "price": 1500
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Turkish coffee",
+     "price": 3500,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "sugar",
+       "name": "Sugar",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "none",
+         "name": "No sugar",
+         "price": 0
+        },
+        {
+         "id": "med",
+         "name": "Medium",
+         "price": 0
+        },
+        {
+         "id": "sweet",
+         "name": "Sweet",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Mint tea",
+     "price": 2500,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "sugar",
+       "name": "Sugar",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "none",
+         "name": "No sugar",
+         "price": 0
+        },
+        {
+         "id": "med",
+         "name": "Medium",
+         "price": 0
+        },
+        {
+         "id": "sweet",
+         "name": "Sweet",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Mineral water",
+     "price": 1500,
+     "station": "NONE",
+     "trackStock": true,
+     "stockQty": 48,
+     "reorderLevel": 12,
+     "barcode": "6220001000012"
+    }
+   ]
+  },
+  {
+   "name": "Desserts",
+   "color": "#669BBC",
+   "products": [
+    {
+     "name": "Om Ali",
+     "price": 7500
+    },
+    {
+     "name": "Basbousa",
+     "price": 5000
+    }
+   ]
+  }
+ ],
+ "floors": [
+  {
+   "name": "Main hall",
+   "tables": [
+    {
+     "name": "1",
+     "seats": 4,
+     "shape": "SQUARE",
+     "x": 80,
+     "y": 90
+    },
+    {
+     "name": "2",
+     "seats": 4,
+     "shape": "SQUARE",
+     "x": 310,
+     "y": 90
+    },
+    {
+     "name": "3",
+     "seats": 4,
+     "shape": "ROUND",
+     "x": 540,
+     "y": 90
+    },
+    {
+     "name": "4",
+     "seats": 6,
+     "shape": "SQUARE",
+     "x": 770,
+     "y": 90
+    },
+    {
+     "name": "5",
+     "seats": 4,
+     "shape": "SQUARE",
+     "x": 80,
+     "y": 340
+    },
+    {
+     "name": "6",
+     "seats": 4,
+     "shape": "ROUND",
+     "x": 310,
+     "y": 340
+    },
+    {
+     "name": "7",
+     "seats": 4,
+     "shape": "SQUARE",
+     "x": 540,
+     "y": 340
+    },
+    {
+     "name": "8",
+     "seats": 6,
+     "shape": "SQUARE",
+     "x": 770,
+     "y": 340
+    }
+   ]
+  },
+  {
+   "name": "Terrace",
+   "tables": [
+    {
+     "name": "T1",
+     "seats": 2,
+     "shape": "ROUND",
+     "x": 120,
+     "y": 220
+    },
+    {
+     "name": "T2",
+     "seats": 2,
+     "shape": "ROUND",
+     "x": 340,
+     "y": 220
+    },
+    {
+     "name": "T3",
+     "seats": 2,
+     "shape": "ROUND",
+     "x": 560,
+     "y": 220
+    },
+    {
+     "name": "T4",
+     "seats": 2,
+     "shape": "ROUND",
+     "x": 780,
+     "y": 220
+    }
+   ]
+  }
+ ],
+ "type": "RESTAURANT"
+}

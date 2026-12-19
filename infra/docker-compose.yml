@@ -1,0 +1,22 @@
+# Local development stack. Data stays on your machine; production runs on Egyptian infrastructure.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: swntq
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  backend:
+    build: ../backend   # run `./gradlew bootJar` in backend/ first; the image is built from that jar
+    depends_on: [postgres]
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/swntq
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      EGYPT_POST_MODE: mock
+    ports: ["8080:8080"]
+volumes:
+  pgdata:

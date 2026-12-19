@@ -1,0 +1,20 @@
+# External Secrets reads SWNTQ's secrets from Vault (KV v2 at secret/) with Kubernetes authentication: no token is
+# stored in the cluster. Steps to create the Vault side: deploy/platform/vault.md.
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: vault
+spec:
+  provider:
+    vault:
+      server: https://vault.swntq.internal:8200
+      path: secret
+      version: v2
+      caProvider: { type: ConfigMap, name: swntq-internal-ca, key: ca.crt, namespace: external-secrets }
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: external-secrets
+          serviceAccountRef: { name: external-secrets, namespace: external-secrets }
+  conditions:
+    - namespaces: [ swntq ]     # only the SWNTQ namespace may use this store

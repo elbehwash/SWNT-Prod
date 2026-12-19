@@ -1,0 +1,7 @@
+apiVersion: v2
+name: swntq
+description: SWNTQ payments platform (backend API, background worker, back office web) with its data services.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"

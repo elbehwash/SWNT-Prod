@@ -1,0 +1,41 @@
+{{- $iv := .Values.imageVerification }}
+{{- if $iv.enabled }}
+# Only images built and signed by SWNTQ's release pipeline may run in this namespace (Kyverno). An unsigned or
+# re-tagged image is refused at admission, so a stolen registry password alone cannot ship code.
+apiVersion: kyverno.io/v1
+kind: Policy
+metadata:
+  name: {{ include "swntq.fullname" . }}-signed-images
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 15
+  background: false
+  rules:
+    - name: swntq-images-are-signed
+      match:
+        any:
+          - resources: { kinds: [ Pod ] }
+      verifyImages:
+        - imageReferences:
+            {{- range $iv.imageReferences }}
+            - {{ . | quote }}
+            {{- end }}
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                {{- if $iv.publicKey }}
+                - keys:
+                    publicKeys: |-
+                      {{- $iv.publicKey | nindent 22 }}
+                    rekor: { ignoreTlog: {{ $iv.offline }} }
+                    ctlog: { ignoreSCT: {{ $iv.offline }} }
+                {{- else }}
+                - keyless:
+                    issuer: {{ $iv.keyless.issuer | quote }}
+                    subjectRegExp: {{ $iv.keyless.subjectRegExp | quote }}
+                    rekor: { url: https://rekor.sigstore.dev }
+                {{- end }}
+{{- end }}

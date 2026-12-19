@@ -1,0 +1,10 @@
+# Local development: mock Egypt Post, OTP shown in the API response, a throwaway JWT secret.
+swntq:
+  security:
+    jwt-secret: dev-only-secret-change-me-0123456789abcdef
+    otp-dev-echo: true
+    data-key: ZGV2LW9ubHktZGF0YS1rZXktMzItYnl0ZXMtbG9uZyE=
+    lookup-pepper: dev-only-lookup-pepper-0123456789abcdef
+  rails:
+    egypt-post:
+      inbound-hmac-secret: dev-only-egypt-post-hmac-secret-0123456789

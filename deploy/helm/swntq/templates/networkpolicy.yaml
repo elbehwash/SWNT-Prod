@@ -1,0 +1,211 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $ns := .Release.Namespace }}
+# Zero trust inside the namespace: everything is denied, then each flow the platform needs is opened by name.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [ { protocol: UDP, port: 53 }, { protocol: TCP, port: 53 } ]
+---
+# Backend (API and worker): reachable only from the gateway (8080) and monitoring (8081);
+# may talk only to Postgres, Valkey, Kafka and Egypt Post.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: { swntq.com/backend: "true" } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.gatewayNamespace }} } }
+      ports: [ { protocol: TCP, port: 8080 } ]
+    {{- if .Values.console.enabled }}
+    - from: [ { podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "console") }} } } ]
+      ports: [ { protocol: TCP, port: 8080 } ]
+    {{- end }}
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.monitoringNamespace }} } }
+      ports: [ { protocol: TCP, port: 8081 } ]
+  egress:
+    - to: [ { podSelector: { matchLabels: { swntq.com/database: "true" } } } ]
+      ports: [ { protocol: TCP, port: 5432 } ]
+    - to: [ { podSelector: { matchLabels: { cnpg.io/podRole: pooler } } } ]
+      ports: [ { protocol: TCP, port: 5432 } ]
+    - to: [ { podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "valkey") }} } } ]
+      ports: [ { protocol: TCP, port: 6379 } ]
+    - to: [ { podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "kafka") }} } } ]
+      ports: [ { protocol: TCP, port: 9092 } ]
+    {{- with .Values.backend.egyptPost.cidrs }}
+    - to:
+        {{- range . }}
+        - ipBlock: { cidr: {{ . }} }
+        {{- end }}
+      ports: [ { protocol: TCP, port: 443 } ]
+    {{- end }}
+    {{- if ne .Values.redis.mode "embedded" }}
+    # external Valkey/Redis in another namespace of the same cluster
+    - to: [ { namespaceSelector: {} } ]
+      ports: [ { protocol: TCP, port: 6379 }, { protocol: TCP, port: 26379 } ]
+    {{- end }}
+    {{- if ne .Values.kafka.mode "embedded" }}
+    # external Kafka (Strimzi) in its own namespace
+    - to: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.kafka.external.namespace }} } } } ]
+      ports: [ { protocol: TCP, port: 9092 }, { protocol: TCP, port: 9093 } ]
+    {{- end }}
+{{- if .Values.web.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "web") }} }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.gatewayNamespace }} } } } ]
+      ports: [ { protocol: TCP, port: 8080 } ]
+{{- end }}
+{{- if .Values.console.enabled }}
+---
+# Staff console: reached only through the internal gateway; talks only to the API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: console
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "console") }} }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.gatewayNamespace }} } } } ]
+      ports: [ { protocol: TCP, port: 8080 } ]
+  egress:
+    - to: [ { podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "api") }} } } ]
+      ports: [ { protocol: TCP, port: 8080 } ]
+{{- end }}
+{{- if eq .Values.postgres.mode "cnpg" }}
+---
+# Postgres: clients are the backend and the pooler; replication between instances; the CNPG operator manages them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: { cnpg.io/cluster: {{ include "swntq.pgCluster" . }} } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { swntq.com/backend: "true" } }
+        - podSelector: { matchLabels: { cnpg.io/podRole: pooler } }
+        - podSelector: { matchLabels: { cnpg.io/cluster: {{ include "swntq.pgCluster" . }} } }
+        - podSelector: { matchLabels: { swntq.com/migrations: "true" } }
+      ports: [ { protocol: TCP, port: 5432 } ]
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cnpg-system } }
+        - podSelector: { matchLabels: { cnpg.io/cluster: {{ include "swntq.pgCluster" . }} } }
+      ports: [ { protocol: TCP, port: 8000 }, { protocol: TCP, port: 5432 } ]
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.monitoringNamespace }} } }
+      ports: [ { protocol: TCP, port: 9187 } ]
+  egress:
+    - to: [ { podSelector: { matchLabels: { cnpg.io/cluster: {{ include "swntq.pgCluster" . }} } } } ]
+      ports: [ { protocol: TCP, port: 5432 }, { protocol: TCP, port: 8000 } ]
+    # The instance manager watches its Cluster through the Kubernetes API (address differs per cluster).
+    - ports: [ { protocol: TCP, port: 443 }, { protocol: TCP, port: 6443 } ]
+    {{- if or .Values.postgres.backup.enabled .Values.postgres.recovery.enabled }}
+    # Backups and WAL archive (S3-compatible store).
+    - to: {{- toYaml .Values.postgres.backup.networkPeers | nindent 8 }}
+      ports: {{- toYaml .Values.postgres.backup.networkPorts | nindent 8 }}
+    {{- end }}
+{{- if include "swntq.leastPrivilege" . }}
+---
+# Migration job: talks to the primary database only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: migrations
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: { swntq.com/migrations: "true" } }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [ { podSelector: { matchLabels: { cnpg.io/cluster: {{ include "swntq.pgCluster" . }} } } } ]
+      ports: [ { protocol: TCP, port: 5432 } ]
+{{- end }}
+{{- if .Values.postgres.pooler.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pooler
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: { cnpg.io/podRole: pooler } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [ { podSelector: { matchLabels: { swntq.com/backend: "true" } } } ]
+      ports: [ { protocol: TCP, port: 5432 } ]
+    - from: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.monitoringNamespace }} } } } ]
+      ports: [ { protocol: TCP, port: 9127 } ]
+  egress:
+    - to: [ { podSelector: { matchLabels: { cnpg.io/cluster: {{ include "swntq.pgCluster" . }} } } } ]
+      ports: [ { protocol: TCP, port: 5432 } ]
+    - ports: [ { protocol: TCP, port: 443 }, { protocol: TCP, port: 6443 } ]
+{{- end }}
+{{- end }}
+{{- if eq .Values.redis.mode "embedded" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valkey
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "valkey") }} }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [ { podSelector: { matchLabels: { swntq.com/backend: "true" } } } ]
+      ports: [ { protocol: TCP, port: 6379 } ]
+{{- end }}
+{{- if eq .Values.kafka.mode "embedded" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "kafka") }} }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [ { podSelector: { matchLabels: { swntq.com/backend: "true" } } } ]
+      ports: [ { protocol: TCP, port: 9092 } ]
+    - from: [ { podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "kafka") }} } } ]
+      ports: [ { protocol: TCP, port: 9092 }, { protocol: TCP, port: 9093 } ]
+  egress:
+    - to: [ { podSelector: { matchLabels: {{ include "swntq.selectorInline" (list . "kafka") }} } } ]
+      ports: [ { protocol: TCP, port: 9092 }, { protocol: TCP, port: 9093 } ]
+{{- end }}
+{{- end }}

@@ -1,0 +1,130 @@
+{{- if .Values.console.enabled }}
+{{- $c := .Values.console }}
+{{- $fn := include "swntq.fullname" . }}
+# Staff console: static site + nginx that forwards only /v1/admin/ and /v1/console-auth/ to the API.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn }}-console
+  labels:
+    {{- include "swntq.labelsWith" (list . "console") | nindent 4 }}
+spec:
+  replicas: {{ $c.replicas }}
+  selector:
+    matchLabels: {{- include "swntq.selector" (list . "console") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "swntq.labelsWith" (list . "console") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      {{- include "swntq.spread" (list . "console") | nindent 6 }}
+      containers:
+        - name: console
+          image: {{ include "swntq.image" (list . $c.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- include "swntq.containerSecurity" . | nindent 10 }}
+          env:
+            - name: BACKEND_URL
+              value: http://{{ $fn }}-api:8080
+          ports: [ { name: http, containerPort: 8080 } ]
+          resources: {{ toYaml $c.resources | nindent 12 }}
+          readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /, port: http }, periodSeconds: 10 }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: conf, mountPath: /etc/nginx/conf.d }   # nginx writes its config from the template at start
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 32Mi }
+        - name: conf
+          emptyDir: { sizeLimit: 1Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-console
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "swntq.selector" (list . "console") | nindent 4 }}
+  ports: [ { name: http, port: 8080, targetPort: http } ]
+{{- if $c.gateway.create }}
+---
+# Internal gateway: its Envoy has an address on the internal network only (GatewayClass envoy-internal).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $c.gateway.name }}
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  gatewayClassName: {{ $c.gateway.className }}
+  listeners:
+    - name: internal
+      port: {{ $c.gateway.port }}
+      {{- if $c.gateway.tls.enabled }}
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs: [ { name: {{ $c.gateway.tls.secretName }} } ]
+      {{- else }}
+      protocol: HTTP
+      {{- end }}
+      allowedRoutes: { namespaces: { from: Same } }
+{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fn }}-console
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  parentRefs: [ { name: {{ $c.gateway.name }}, sectionName: internal } ]
+  hostnames: [ {{ $c.hostname | quote }} ]
+  rules:
+    - matches: [ { path: { type: PathPrefix, value: / } } ]
+      backendRefs: [ { name: {{ $fn }}-console, port: 8080 } ]
+      timeouts: { request: 30s }
+{{- if $c.allowedCIDRs }}
+---
+# Only staff networks may open the console; everyone else gets 403 from Envoy.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ $fn }}-console
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ $fn }}-console } ]
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: staff-networks
+        action: Allow
+        principal:
+          clientCIDRs: {{- toYaml $c.allowedCIDRs | nindent 12 }}
+{{- end }}
+{{- if $c.gateway.create }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ $c.gateway.name }}-clients
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: Gateway, name: {{ $c.gateway.name }} } ]
+  {{- if $c.gateway.tls.enabled }}
+  tls: { minVersion: "1.3" }
+  {{- end }}
+  headers: { withUnderscoresAction: RejectRequest }
+  timeout:
+    http: { requestReceivedTimeout: 10s, idleTimeout: 300s }
+{{- end }}
+{{- end }}

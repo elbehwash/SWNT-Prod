@@ -1,0 +1,487 @@
+{
+ "categories": [
+  {
+   "name": "T-shirts",
+   "color": "#263238",
+   "products": [
+    {
+     "name": "Cotton T-shirt",
+     "price": 25000,
+     "station": "NONE",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "s",
+         "name": "S",
+         "price": 0
+        },
+        {
+         "id": "m",
+         "name": "M",
+         "price": 0
+        },
+        {
+         "id": "l",
+         "name": "L",
+         "price": 0
+        },
+        {
+         "id": "xl",
+         "name": "XL",
+         "price": 2000
+        }
+       ]
+      },
+      {
+       "id": "colour",
+       "name": "Colour",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "black",
+         "name": "Black",
+         "price": 0
+        },
+        {
+         "id": "white",
+         "name": "White",
+         "price": 0
+        },
+        {
+         "id": "navy",
+         "name": "Navy",
+         "price": 0
+        }
+       ]
+      }
+     ],
+     "trackStock": true,
+     "reorderLevel": 2,
+     "variants": [
+      {
+       "key": "size:s,colour:black",
+       "barcode": "6220001000265",
+       "stock": 6
+      },
+      {
+       "key": "size:s,colour:white",
+       "barcode": "6220001000272",
+       "stock": 8
+      },
+      {
+       "key": "size:s,colour:navy",
+       "barcode": "6220001000289",
+       "stock": 0
+      },
+      {
+       "key": "size:m,colour:black",
+       "barcode": "6220001000296",
+       "stock": 8
+      },
+      {
+       "key": "size:m,colour:white",
+       "barcode": "6220001000302",
+       "stock": 5
+      },
+      {
+       "key": "size:m,colour:navy",
+       "barcode": "6220001000319",
+       "stock": 3
+      },
+      {
+       "key": "size:l,colour:black",
+       "barcode": "6220001000326",
+       "stock": 7
+      },
+      {
+       "key": "size:l,colour:white",
+       "barcode": "6220001000333",
+       "stock": 2
+      },
+      {
+       "key": "size:l,colour:navy",
+       "barcode": "6220001000340",
+       "stock": 1
+      },
+      {
+       "key": "size:xl,colour:black",
+       "barcode": "6220001000357",
+       "stock": 5
+      },
+      {
+       "key": "size:xl,colour:white",
+       "barcode": "6220001000364",
+       "stock": 4
+      },
+      {
+       "key": "size:xl,colour:navy",
+       "barcode": "6220001000371",
+       "stock": 3
+      }
+     ]
+    },
+    {
+     "name": "Polo shirt",
+     "price": 45000,
+     "station": "NONE",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "s",
+         "name": "S",
+         "price": 0
+        },
+        {
+         "id": "m",
+         "name": "M",
+         "price": 0
+        },
+        {
+         "id": "l",
+         "name": "L",
+         "price": 0
+        },
+        {
+         "id": "xl",
+         "name": "XL",
+         "price": 2000
+        }
+       ]
+      },
+      {
+       "id": "colour",
+       "name": "Colour",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "black",
+         "name": "Black",
+         "price": 0
+        },
+        {
+         "id": "white",
+         "name": "White",
+         "price": 0
+        },
+        {
+         "id": "navy",
+         "name": "Navy",
+         "price": 0
+        }
+       ]
+      }
+     ],
+     "trackStock": true,
+     "reorderLevel": 2,
+     "variants": [
+      {
+       "key": "size:s,colour:black",
+       "barcode": "6220001000388",
+       "stock": 1
+      },
+      {
+       "key": "size:s,colour:white",
+       "barcode": "6220001000395",
+       "stock": 3
+      },
+      {
+       "key": "size:s,colour:navy",
+       "barcode": "6220001000401",
+       "stock": 3
+      },
+      {
+       "key": "size:m,colour:black",
+       "barcode": "6220001000418",
+       "stock": 3
+      },
+      {
+       "key": "size:m,colour:white",
+       "barcode": "6220001000425",
+       "stock": 1
+      },
+      {
+       "key": "size:m,colour:navy",
+       "barcode": "6220001000432",
+       "stock": 3
+      },
+      {
+       "key": "size:l,colour:black",
+       "barcode": "6220001000449",
+       "stock": 3
+      },
+      {
+       "key": "size:l,colour:white",
+       "barcode": "6220001000456",
+       "stock": 3
+      },
+      {
+       "key": "size:l,colour:navy",
+       "barcode": "6220001000463",
+       "stock": 1
+      },
+      {
+       "key": "size:xl,colour:black",
+       "barcode": "6220001000470",
+       "stock": 3
+      },
+      {
+       "key": "size:xl,colour:white",
+       "barcode": "6220001000487",
+       "stock": 3
+      },
+      {
+       "key": "size:xl,colour:navy",
+       "barcode": "6220001000494",
+       "stock": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Trousers",
+   "color": "#3949AB",
+   "products": [
+    {
+     "name": "Slim jeans",
+     "price": 65000,
+     "station": "NONE",
+     "options": [
+      {
+       "id": "waist",
+       "name": "Waist",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "30",
+         "name": "30",
+         "price": 0
+        },
+        {
+         "id": "32",
+         "name": "32",
+         "price": 0
+        },
+        {
+         "id": "34",
+         "name": "34",
+         "price": 0
+        },
+        {
+         "id": "36",
+         "name": "36",
+         "price": 0
+        }
+       ]
+      }
+     ],
+     "trackStock": true,
+     "reorderLevel": 2,
+     "variants": [
+      {
+       "key": "waist:30",
+       "barcode": "6220001000500",
+       "stock": 4
+      },
+      {
+       "key": "waist:32",
+       "barcode": "6220001000517",
+       "stock": 6
+      },
+      {
+       "key": "waist:34",
+       "barcode": "6220001000524",
+       "stock": 5
+      },
+      {
+       "key": "waist:36",
+       "barcode": "6220001000531",
+       "stock": 1
+      }
+     ]
+    },
+    {
+     "name": "Chino trousers",
+     "price": 55000,
+     "station": "NONE",
+     "options": [
+      {
+       "id": "waist",
+       "name": "Waist",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "30",
+         "name": "30",
+         "price": 0
+        },
+        {
+         "id": "32",
+         "name": "32",
+         "price": 0
+        },
+        {
+         "id": "34",
+         "name": "34",
+         "price": 0
+        },
+        {
+         "id": "36",
+         "name": "36",
+         "price": 0
+        }
+       ]
+      }
+     ],
+     "trackStock": true,
+     "reorderLevel": 2,
+     "variants": [
+      {
+       "key": "waist:30",
+       "barcode": "6220001000548",
+       "stock": 3
+      },
+      {
+       "key": "waist:32",
+       "barcode": "6220001000555",
+       "stock": 3
+      },
+      {
+       "key": "waist:34",
+       "barcode": "6220001000562",
+       "stock": 3
+      },
+      {
+       "key": "waist:36",
+       "barcode": "6220001000579",
+       "stock": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Shoes",
+   "color": "#6D4C41",
+   "products": [
+    {
+     "name": "Canvas sneakers",
+     "price": 80000,
+     "station": "NONE",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "40",
+         "name": "40",
+         "price": 0
+        },
+        {
+         "id": "41",
+         "name": "41",
+         "price": 0
+        },
+        {
+         "id": "42",
+         "name": "42",
+         "price": 0
+        },
+        {
+         "id": "43",
+         "name": "43",
+         "price": 0
+        },
+        {
+         "id": "44",
+         "name": "44",
+         "price": 0
+        }
+       ]
+      }
+     ],
+     "trackStock": true,
+     "reorderLevel": 2,
+     "variants": [
+      {
+       "key": "size:40",
+       "barcode": "6220001000586",
+       "stock": 2
+      },
+      {
+       "key": "size:41",
+       "barcode": "6220001000593",
+       "stock": 4
+      },
+      {
+       "key": "size:42",
+       "barcode": "6220001000609",
+       "stock": 5
+      },
+      {
+       "key": "size:43",
+       "barcode": "6220001000616",
+       "stock": 3
+      },
+      {
+       "key": "size:44",
+       "barcode": "6220001000623",
+       "stock": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Accessories",
+   "color": "#F4511E",
+   "products": [
+    {
+     "name": "Baseball cap",
+     "price": 15000,
+     "station": "NONE",
+     "barcode": "6220001000630",
+     "trackStock": true,
+     "stockQty": 12,
+     "reorderLevel": 3
+    },
+    {
+     "name": "Socks (3 pairs)",
+     "price": 12000,
+     "station": "NONE",
+     "barcode": "6220001000647",
+     "trackStock": true,
+     "stockQty": 20,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Leather belt",
+     "price": 30000,
+     "station": "NONE",
+     "barcode": "6220001000654",
+     "trackStock": true,
+     "stockQty": 8,
+     "reorderLevel": 2
+    }
+   ]
+  }
+ ],
+ "type": "RETAIL"
+}

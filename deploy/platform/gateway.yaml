@@ -1,0 +1,83 @@
+# Envoy Gateway for production: the public proxies on 10.20.41.1 (behind HAProxy), the internal ones for the staff
+# console on 10.20.41.2, spread over hosts. Then the namespaces.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: swntq-prod
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 3
+        pod:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: swntq.com/proxmox-host
+              whenUnsatisfiable: DoNotSchedule
+              labelSelector: { matchLabels: { app.kubernetes.io/name: envoy } }
+      envoyService:
+        type: LoadBalancer
+        externalTrafficPolicy: Local
+        annotations:
+          metallb.io/loadBalancerIPs: 10.20.41.1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef: { group: gateway.envoyproxy.io, kind: EnvoyProxy, name: swntq-prod, namespace: envoy-gateway-system }
+---
+# Second, INTERNAL Envoy for the staff console: its own address, which HAProxy never forwards to and the firewall
+# opens only to the staff office VLAN and VPN. externalTrafficPolicy Local keeps the staff member's real IP.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: swntq-internal
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 2
+        pod:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: swntq.com/proxmox-host
+              whenUnsatisfiable: DoNotSchedule
+              labelSelector: { matchLabels: { app.kubernetes.io/name: envoy } }
+      envoyService:
+        type: LoadBalancer
+        externalTrafficPolicy: Local
+        annotations:
+          metallb.io/loadBalancerIPs: 10.20.41.2
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy-internal
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef: { group: gateway.envoyproxy.io, kind: EnvoyProxy, name: swntq-internal, namespace: envoy-gateway-system }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: swntq
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kafka

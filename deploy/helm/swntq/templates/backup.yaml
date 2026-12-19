@@ -1,0 +1,59 @@
+{{- $pg := .Values.postgres }}
+{{- if and (eq $pg.mode "cnpg") $pg.backup.enabled }}
+{{- $b := $pg.backup }}
+# Where backups and archived WAL go (CloudNativePG Barman Cloud plugin).
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ include "swntq.pgCluster" . }}-backup
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  retentionPolicy: {{ $b.retentionPolicy | quote }}
+  configuration:
+    destinationPath: {{ $b.destinationPath | quote }}
+    {{- with $b.endpointURL }}
+    endpointURL: {{ . | quote }}
+    {{- end }}
+    {{- with $b.endpointCA }}
+    endpointCA: {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $b.s3AddressingStyle }}
+    s3AddressingStyle: {{ . }}
+    {{- end }}
+    s3Credentials:
+      accessKeyId: { name: {{ $b.credentialsSecret }}, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: {{ $b.credentialsSecret }}, key: ACCESS_SECRET_KEY }
+      {{- with $b.region }}
+      region: { name: {{ $b.credentialsSecret }}, key: {{ . }} }
+      {{- end }}
+    wal:
+      compression: {{ $b.walCompression }}
+      maxParallel: {{ $b.walMaxParallel }}
+      {{- with $b.encryption }}
+      encryption: {{ . }}
+      {{- end }}
+    data:
+      compression: {{ $b.dataCompression }}
+      jobs: {{ $b.dataJobs }}
+      {{- with $b.encryption }}
+      encryption: {{ . }}
+      {{- end }}
+  instanceSidecarConfiguration:
+    resources: {{- toYaml $b.sidecarResources | nindent 6 }}
+---
+# Full base backup on a schedule; WAL is archived continuously in between, so any second can be restored.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ include "swntq.pgCluster" . }}-scheduled
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $b.schedule | quote }}
+  immediate: true
+  backupOwnerReference: self
+  # Take the backup from a standby so the primary keeps its full speed for payments.
+  target: prefer-standby
+  cluster: { name: {{ include "swntq.pgCluster" . }} }
+  method: plugin
+  pluginConfiguration: { name: barman-cloud.cloudnative-pg.io }
+{{- end }}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWNTQ proof of concept</title>
+<link rel="stylesheet" href="start.css">
+</head>
+<body>
+<header><img src="logo.png" alt="SWNTQ Technology Solutions"></header>
+<main>
+  <h1>Proof of concept</h1>
+  <p class="lead">Everything runs on this machine. Payments go to a simulated Egypt Post with made-up accounts; no real money moves.</p>
+  <div class="cards">
+    <a class="card" href="/customer/"><b>Customer app</b><span>Sign up, link an Egypt Post account, pay shops by QR or payment link, order from shops.</span></a>
+    <a class="card" href="/merchant/"><b>Merchant app and POS</b><span>Register a shop, take orders and payments at the register, kitchen screen, payouts.</span></a>
+    <a class="card" href="/merchant/?view=office"><b>Merchant website</b><span>Back office: menu, stock, staff, sales, payment links, ETA e-receipts.</span></a>
+    <a class="card" id="console" href="#"><b>SWNTQ console</b><span>Staff only: Egypt Post and other integrations, fees and the 70/30 share, settlement, approvals.</span></a>
+    <a class="card" id="sim" href="#"><b>Egypt Post simulator</b><span>Test customers, accounts and balances, and every debit SWNTQ makes.</span></a>
+  </div>
+  <h2>Try a payment in two minutes</h2>
+  <ol>
+    <li>Merchant app: mobile <code>01012345678</code>, the code shown on screen, your name, a PIN such as <code>482915</code>. Register a shop.</li>
+    <li>Customer app (another browser or a private window): mobile <code>01198765432</code>, then "Link your Egypt Post account": national ID <code>29001011234567</code>, account <code>1234567890</code> (EGP 5,000 in the simulator).</li>
+    <li>Merchant website › Payment links › New link for EGP <code>100</code> › Copy message.</li>
+    <li>Customer: Scan &amp; pay › keyboard icon › paste the link › Pay › PIN.</li>
+    <li>Open the Egypt Post simulator: the account is EGP 100 lower and the debit is listed. The merchant sees the link as Paid.</li>
+  </ol>
+</main>
+<script src="start.js"></script>
+</body>
+</html>

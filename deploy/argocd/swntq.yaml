@@ -1,0 +1,57 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: swntq
+  namespace: argocd
+spec:
+  description: SWNTQ payments platform
+  sourceRepos:
+    - https://github.com/elbehwash/SWNT-Prod.git
+    - https://git.swntq.internal/platform/swntq-config.git      # your private site values
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: swntq }
+  clusterResourceWhitelist: []          # the chart creates nothing cluster-wide
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: swntq-prod
+  namespace: argocd
+spec:
+  project: swntq
+  sources:
+    - repoURL: https://github.com/elbehwash/SWNT-Prod.git
+      targetRevision: main
+      path: deploy/helm/swntq
+      helm:
+        valueFiles: [ values-prod.yaml, $config/sites/primary/values-site.yaml ]
+    - repoURL: https://git.swntq.internal/platform/swntq-config.git
+      targetRevision: main
+      ref: config
+  destination: { server: https://kubernetes.default.svc, namespace: swntq }
+  syncPolicy:
+    syncOptions: [ CreateNamespace=false, ServerSideApply=true ]
+    # no automated sync in production: review the diff, then Sync
+---
+# Install this one on the second site's Argo CD (each site deploys into its own cluster).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: swntq-dr
+  namespace: argocd
+spec:
+  project: swntq
+  sources:
+    - repoURL: https://github.com/elbehwash/SWNT-Prod.git
+      targetRevision: main
+      path: deploy/helm/swntq
+      helm:
+        valueFiles: [ values-prod.yaml, $config/sites/dr/values-site.yaml, values-dr.yaml ]
+    - repoURL: https://git.swntq.internal/platform/swntq-config.git
+      targetRevision: main
+      ref: config
+  destination: { server: https://kubernetes.default.svc, namespace: swntq }
+  syncPolicy:
+    syncOptions: [ CreateNamespace=false, ServerSideApply=true ]

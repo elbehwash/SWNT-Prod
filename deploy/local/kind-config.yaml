@@ -1,0 +1,13 @@
+# Local test cluster: 1 control plane + 3 workers, each worker labelled as its own "rack",
+# so spreading, anti-affinity and failover behave as they will on SWNTQ's own servers.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: swntq
+nodes:
+  - role: control-plane
+  - role: worker
+    labels: { topology.kubernetes.io/zone: rack-a }
+  - role: worker
+    labels: { topology.kubernetes.io/zone: rack-b }
+  - role: worker
+    labels: { topology.kubernetes.io/zone: rack-c }

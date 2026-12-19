@@ -1,0 +1,172 @@
+{{- $m := .Values.monitoring }}
+{{- if $m.enabled }}
+{{- $fn := include "swntq.fullname" . }}
+# Prometheus (kube-prometheus-stack) scrapes the backend's management port and the database; the rules below page
+# on what hurts customers or the Egypt Post contract. Every alert links to its runbook section in deploy/monitoring.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $fn }}-backend
+  labels: {{- include "swntq.labels" . | nindent 4 }}{{ with $m.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  selector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [ swntq-api, swntq-worker ] }
+      - { key: app.kubernetes.io/instance, operator: In, values: [ {{ .Release.Name | quote }} ] }
+  podMetricsEndpoints:
+    - { port: management, path: /actuator/prometheus, interval: 30s }
+{{- if eq .Values.postgres.mode "cnpg" }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $fn }}-postgres
+  labels: {{- include "swntq.labels" . | nindent 4 }}{{ with $m.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  selector: { matchLabels: { cnpg.io/cluster: {{ include "swntq.pgCluster" . }} } }
+  podMetricsEndpoints:
+    - { port: metrics, interval: 30s }
+{{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $fn }}-alerts
+  labels: {{- include "swntq.labels" . | nindent 4 }}{{ with $m.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  groups:
+    - name: swntq.customers
+      rules:
+        - alert: SwntqApiDown
+          expr: sum(up{namespace="{{ .Release.Namespace }}", pod=~"{{ $fn }}-api-.*"}) < 1 or absent(up{namespace="{{ .Release.Namespace }}", pod=~"{{ $fn }}-api-.*"})
+          for: 2m
+          labels: { severity: critical }
+          annotations: { summary: "No API pod is up: nobody can sign in or pay", runbook: "{{ $m.runbookUrl }}#api-down" }
+        - alert: SwntqWorkerDown
+          expr: sum(up{namespace="{{ .Release.Namespace }}", pod=~"{{ $fn }}-worker-.*"}) < 1 or absent(up{namespace="{{ .Release.Namespace }}", pod=~"{{ $fn }}-worker-.*"})
+          for: 10m
+          labels: { severity: critical }
+          annotations: { summary: "The worker is down: settlement, the daily report and e-receipts are not running", runbook: "{{ $m.runbookUrl }}#worker-down" }
+        - alert: SwntqApiErrors
+          expr: |
+            sum(rate(http_server_requests_seconds_count{namespace="{{ .Release.Namespace }}", status=~"5.."}[5m]))
+              / clamp_min(sum(rate(http_server_requests_seconds_count{namespace="{{ .Release.Namespace }}"}[5m])), 1) > {{ $m.thresholds.errorRatio }}
+          for: 10m
+          labels: { severity: critical }
+          annotations: { summary: "More than {{ mulf $m.thresholds.errorRatio 100 }}% of API requests fail", runbook: "{{ $m.runbookUrl }}#api-errors" }
+        - alert: SwntqPaymentsSlow
+          expr: histogram_quantile(0.99, sum by (le) (rate(swntq_payment_duration_seconds_bucket{namespace="{{ .Release.Namespace }}"}[5m]))) > {{ $m.thresholds.paymentP99Seconds }}
+          for: 10m
+          labels: { severity: warning }
+          annotations: { summary: "1 in 100 payments takes more than {{ $m.thresholds.paymentP99Seconds }} s", runbook: "{{ $m.runbookUrl }}#payments-slow" }
+        - alert: SwntqPaymentsFailing
+          expr: |
+            sum(rate(swntq_payments_total{namespace="{{ .Release.Namespace }}", result=~"error|partner_unavailable|egypt_post_unavailable"}[10m]))
+              / clamp_min(sum(rate(swntq_payments_total{namespace="{{ .Release.Namespace }}"}[10m])), 0.01) > {{ $m.thresholds.paymentFailureRatio }}
+          for: 10m
+          labels: { severity: critical }
+          annotations: { summary: "Payments are failing for system reasons (not declines or limits)", runbook: "{{ $m.runbookUrl }}#payments-failing" }
+    - name: swntq.egypt-post
+      rules:
+        - alert: SwntqEgyptPostCircuitOpen
+          expr: max(swntq_egypt_post_breaker_open{namespace="{{ .Release.Namespace }}"}) == 1
+          for: 1m
+          labels: { severity: critical }
+          annotations: { summary: "Calls to Egypt Post are stopped after repeated failures: payments are refused", runbook: "{{ $m.runbookUrl }}#egypt-post-circuit" }
+        - alert: SwntqEgyptPostUnavailable
+          expr: |
+            sum(rate(swntq_egypt_post_calls_total{namespace="{{ .Release.Namespace }}", status="unavailable"}[5m]))
+              / clamp_min(sum(rate(swntq_egypt_post_calls_total{namespace="{{ .Release.Namespace }}", status!="unsupported"}[5m])), 0.01) > 0.1
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: "More than 10% of calls to Egypt Post time out or fail", runbook: "{{ $m.runbookUrl }}#egypt-post-unavailable" }
+        - alert: SwntqEgyptPostSlow
+          expr: histogram_quantile(0.95, sum by (le) (rate(swntq_egypt_post_duration_seconds_bucket{namespace="{{ .Release.Namespace }}", operation="DEBIT_CUSTOMER"}[5m]))) > 2
+          for: 10m
+          labels: { severity: warning }
+          annotations: { summary: "Egypt Post takes more than 2 s for 1 debit in 20", runbook: "{{ $m.runbookUrl }}#egypt-post-slow" }
+        - alert: SwntqDailyReportNotSent
+          expr: max(swntq_daily_report_overdue{namespace="{{ .Release.Namespace }}"}) > 0
+          for: 15m
+          labels: { severity: warning }
+          annotations: { summary: "A daily report for Egypt Post was not sent by 09:00 (contract clause 6)", runbook: "{{ $m.runbookUrl }}#daily-report" }
+        - alert: SwntqReconciliationOverdue
+          expr: max(swntq_recon_exceptions_overdue{namespace="{{ .Release.Namespace }}"}) > 0
+          for: 30m
+          labels: { severity: warning }
+          annotations: { summary: "A difference with Egypt Post is past its 3-working-day deadline", runbook: "{{ $m.runbookUrl }}#reconciliation" }
+        - alert: SwntqPrefundAlert
+          expr: max(swntq_treasury_alerts_open{namespace="{{ .Release.Namespace }}"}) > 0
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: "SWNTQ's Egypt Post account may not cover a day of debits", runbook: "{{ $m.runbookUrl }}#prefund" }
+    - name: swntq.operations
+      rules:
+        - alert: SwntqSettlementNeedsReview
+          expr: max(swntq_settlement_batches_review{namespace="{{ .Release.Namespace }}"}) > 0
+          for: 30m
+          labels: { severity: warning }
+          annotations: { summary: "A settlement run has merchant payouts that failed", runbook: "{{ $m.runbookUrl }}#settlement" }
+        - alert: SwntqEReceiptsRejected
+          expr: max(swntq_eta_receipts_rejected_24h{namespace="{{ .Release.Namespace }}"}) > 0
+          for: 15m
+          labels: { severity: warning }
+          annotations: { summary: "The Tax Authority rejected e-receipts in the last day", runbook: "{{ $m.runbookUrl }}#e-receipts" }
+        - alert: SwntqEReceiptsStuck
+          expr: max(swntq_eta_receipts_backlog{namespace="{{ .Release.Namespace }}"}) > 0
+          for: 30m
+          labels: { severity: warning }
+          annotations: { summary: "E-receipts have waited more than an hour to reach the Tax Authority", runbook: "{{ $m.runbookUrl }}#e-receipts" }
+        - alert: SwntqVerificationQueue
+          expr: max(swntq_merchant_verifications_waiting{namespace="{{ .Release.Namespace }}"}) > {{ $m.thresholds.verificationQueue }}
+          for: 4h
+          labels: { severity: info }
+          annotations: { summary: "Businesses are waiting for verification", runbook: "{{ $m.runbookUrl }}#verification" }
+{{- if eq .Values.postgres.mode "cnpg" }}
+    - name: swntq.database
+      rules:
+        - alert: SwntqPostgresStandbyMissing
+          expr: max(cnpg_pg_replication_streaming_replicas{namespace="{{ .Release.Namespace }}"}) < 1
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: "No synchronous standby: payments stop (zero-data-loss setting) until one is back", runbook: "{{ $m.runbookUrl }}#postgres-standby" }
+        - alert: SwntqPostgresReplicationLag
+          expr: max(cnpg_pg_replication_lag{namespace="{{ .Release.Namespace }}"}) > 30
+          for: 5m
+          labels: { severity: warning }
+          annotations: { summary: "A database replica is more than 30 s behind", runbook: "{{ $m.runbookUrl }}#postgres-lag" }
+        - alert: SwntqWalArchivingStalled
+          expr: max(cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="{{ .Release.Namespace }}"}) > 900
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: "No WAL archived for 15 minutes: point-in-time restore is falling behind", runbook: "{{ $m.runbookUrl }}#backups" }
+        - alert: SwntqBackupTooOld
+          expr: |
+            time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="{{ .Release.Namespace }}"}
+              or cnpg_collector_last_available_backup_timestamp{namespace="{{ .Release.Namespace }}"}) > 30 * 3600
+          for: 30m
+          labels: { severity: critical }
+          annotations: { summary: "The newest database backup is more than 30 hours old", runbook: "{{ $m.runbookUrl }}#backups" }
+        - alert: SwntqDiskFilling
+          expr: |
+            max by (persistentvolumeclaim) (kubelet_volume_stats_used_bytes{namespace="{{ .Release.Namespace }}"}
+              / kubelet_volume_stats_capacity_bytes{namespace="{{ .Release.Namespace }}"}) > 0.8
+          for: 15m
+          labels: { severity: warning }
+          annotations: { summary: "A database volume is more than 80% full", runbook: "{{ $m.runbookUrl }}#disk" }
+{{- end }}
+{{- if $m.dashboards }}
+---
+# Grafana picks this up through its dashboard sidecar (label grafana_dashboard).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fn }}-dashboard
+  labels:
+    {{- include "swntq.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  swntq-overview.json: |-
+    {{- .Files.Get "dashboards/swntq-overview.json" | nindent 4 }}
+{{- end }}
+{{- end }}

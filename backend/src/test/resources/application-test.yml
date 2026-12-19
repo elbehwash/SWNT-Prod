@@ -1,0 +1,32 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/swntq_test}
+  flyway.clean-disabled: false
+swntq:
+  features:
+    stored-value: true   # most tests use the SWNTQ balance; StoredValueOffTest covers the default (off)
+  security:
+    jwt-secret: test-secret-0123456789abcdef0123456789
+    otp-dev-echo: true
+    data-key: dGVzdC1kYXRhLWtleS0zMi1ieXRlcy1sb25nLW9rISE=
+    lookup-pepper: test-lookup-pepper-0123456789abcdef0123
+  rails:
+    egypt-post:
+      timeout-ms: 500
+      mock-latency-ms: 0
+      inbound-hmac-secret: test-egypt-post-hmac-secret-0123456789abcdef
+  settlement:
+    morning-cron: "-"
+    afternoon-cron: "-"
+  treasury:
+    initial-delay-ms: 3600000
+  # Tests sign in many devices from one address: keep the per-address limits out of the way,
+  # but keep the per-phone OTP limit real (PlatformTest checks it).
+  rate-limits:
+    otp-per-ip-per-hour: 100000
+    anonymous-per-ip-per-minute: 100000
+    user-per-minute: 100000
+    payments-per-user-per-minute: 100000
+  console:
+    bootstrap-email: first.admin@swntq.test
+    bootstrap-password: Bootstrap-Pass-2026!

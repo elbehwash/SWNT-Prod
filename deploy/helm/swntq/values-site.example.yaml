@@ -1,0 +1,30 @@
+# Your site's settings, layered on top of values-prod.yaml (copy to values-site.yaml, keep it in your own config repo):
+#   helm upgrade --install swntq deploy/helm/swntq -n swntq -f deploy/helm/swntq/values-prod.yaml -f values-site.yaml
+global:
+  imageRegistry: registry.swntq.internal
+image:
+  digest: sha256:<backend image digest from the build>
+web:
+  image:
+    digest: sha256:<back office image digest>
+console:
+  image:
+    digest: sha256:<admin console image digest>
+  hostname: admin.swntq.internal
+  allowedCIDRs: [10.20.80.0/24, 10.99.0.0/24]   # staff office VLAN and VPN
+gateway:
+  hostnames:
+    api: api.example.com.eg
+    web: office.example.com.eg
+  partner:
+    allowedCIDRs: [198.51.100.0/28]   # addresses Egypt Post calls SWNTQ from (cash top-ups)
+backend:
+  egyptPost:
+    mode: mock                 # live only once the adapter matches Egypt Post's real gateway API
+    baseUrl: ""                # Egypt Post gateway address over the private link
+    cidrs: []                  # Egypt Post's addresses, e.g. [198.51.100.0/28]
+postgres:
+  backup:
+    endpointURL: https://s3.backup.swntq.internal
+    networkPeers:
+      - ipBlock: { cidr: 10.20.30.0/24 }   # the backup store's VLAN

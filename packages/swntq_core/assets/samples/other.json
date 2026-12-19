@@ -1,0 +1,68 @@
+{
+ "categories": [
+  {
+   "name": "Products",
+   "color": "#455A64",
+   "products": [
+    {
+     "name": "Notebook A5",
+     "price": 3500,
+     "station": "NONE",
+     "barcode": "6220001000685",
+     "trackStock": true,
+     "stockQty": 40,
+     "reorderLevel": 10
+    },
+    {
+     "name": "Ballpoint pens (10)",
+     "price": 4500,
+     "station": "NONE",
+     "barcode": "6220001000692",
+     "trackStock": true,
+     "stockQty": 25,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Phone charger cable",
+     "price": 9000,
+     "station": "NONE",
+     "barcode": "6220001000708",
+     "trackStock": true,
+     "stockQty": 12,
+     "reorderLevel": 4
+    },
+    {
+     "name": "Batteries AA (4)",
+     "price": 6000,
+     "station": "NONE",
+     "barcode": "6220001000715",
+     "trackStock": true,
+     "stockQty": 18,
+     "reorderLevel": 5
+    }
+   ]
+  },
+  {
+   "name": "Services",
+   "color": "#F57C00",
+   "products": [
+    {
+     "name": "Printing (per page)",
+     "price": 200,
+     "station": "NONE"
+    },
+    {
+     "name": "Photocopy (per page)",
+     "price": 100,
+     "station": "NONE"
+    },
+    {
+     "name": "Lamination",
+     "price": 1500,
+     "station": "NONE"
+    }
+   ]
+  }
+ ],
+ "type": "OTHER"
+}

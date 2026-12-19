@@ -1,0 +1,25 @@
+# Certificate issuers for the Helm chart's `certificates` block (cert-manager must be installed).
+# swntq-public: public names (api., office., partner.) from Let's Encrypt, proved over HTTP through the public gateway.
+# swntq-internal: internal-only names (admin.swntq.internal) from SWNTQ's own CA, whose key is a Secret in
+# cert-manager's namespace (create it from the offline root's intermediate; never the root itself).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: swntq-public
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: security@swntq.example          # who Let's Encrypt warns about expiry
+    privateKeySecretRef: { name: swntq-public-acme }
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs: [ { name: swntq, namespace: swntq, kind: Gateway, sectionName: http } ]
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: swntq-internal
+spec:
+  ca:
+    secretName: swntq-internal-ca-key      # tls.crt + tls.key of the intermediate CA, in the cert-manager namespace

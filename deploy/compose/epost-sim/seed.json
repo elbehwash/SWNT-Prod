@@ -1,0 +1,12 @@
+{
+  "note": "Fictional people and accounts for the proof of concept. Never put real data here.",
+  "customers": [
+    {"nationalId": "29001011234567", "name": "Mona Ahmed (test)", "phone": "01198765432",
+     "accounts": [{"number": "1234567890", "type": "جارى بدون عائد", "balance": 500000},
+                  {"number": "1234567891", "type": "توفير", "balance": 1000000}]},
+    {"nationalId": "29505051234561", "name": "Karim Hassan (test)", "phone": "01011112222",
+     "accounts": [{"number": "2233445566", "type": "جارى بدون عائد", "balance": 20000000}]},
+    {"nationalId": "28501011234567", "name": "Tarek Shop Owner (test)", "phone": "01012345678",
+     "accounts": [{"number": "5555666677", "type": "جارى بدون عائد", "balance": 0}]}
+  ]
+}

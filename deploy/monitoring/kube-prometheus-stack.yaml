@@ -1,0 +1,53 @@
+# Values for the kube-prometheus-stack Helm chart (Prometheus, Alertmanager, Grafana), in the `monitoring` namespace:
+#   helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack -n monitoring \
+#     -f deploy/monitoring/kube-prometheus-stack.yaml
+# Secrets (SMTP password, chat webhook) come from Secrets you create from Vault; never put them here.
+prometheus:
+  prometheusSpec:
+    retention: 30d
+    retentionSize: 90GB
+    storageSpec:
+      volumeClaimTemplate:
+        spec: { storageClassName: proxmox-ceph, resources: { requests: { storage: 100Gi } } }
+    # Pick up SWNTQ's PodMonitors and rules (they carry release: kube-prometheus-stack).
+    podMonitorSelector: { matchLabels: { release: kube-prometheus-stack } }
+    ruleSelector: { matchLabels: { release: kube-prometheus-stack } }
+    replicas: 2
+alertmanager:
+  alertmanagerSpec:
+    replicas: 2
+    secrets: [ alertmanager-swntq ]      # keys: smtp_password, webhook_url
+  config:
+    global:
+      smtp_smarthost: smtp.swntq.internal:587
+      smtp_from: alerts@swntq.example
+      smtp_auth_username: alerts@swntq.example
+      smtp_auth_password_file: /etc/alertmanager/secrets/alertmanager-swntq/smtp_password
+    route:
+      receiver: operations
+      group_by: [alertname]
+      group_wait: 30s
+      repeat_interval: 4h
+      routes:
+        - matchers: [ 'severity="critical"' ]
+          receiver: on-call
+          repeat_interval: 30m
+        - matchers: [ 'severity="info"' ]
+          receiver: digest
+          group_interval: 24h
+    receivers:
+      - name: on-call
+        email_configs: [ { to: oncall@swntq.example, send_resolved: true } ]
+        webhook_configs: [ { url_file: /etc/alertmanager/secrets/alertmanager-swntq/webhook_url, send_resolved: true } ]
+      - name: operations
+        email_configs: [ { to: operations@swntq.example, send_resolved: true } ]
+      - name: digest
+        email_configs: [ { to: operations@swntq.example } ]
+grafana:
+  defaultDashboardsTimezone: Africa/Cairo
+  sidecar:
+    dashboards: { enabled: true, label: grafana_dashboard, searchNamespace: ALL }
+  admin: { existingSecret: grafana-admin }
+  grafana.ini:
+    server: { root_url: https://grafana.swntq.internal }
+    auth.anonymous: { enabled: false }

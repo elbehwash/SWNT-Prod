@@ -1,0 +1,80 @@
+# SWNTQ proof of concept on ONE machine (Linux, or Windows / macOS with Docker Desktop).
+# Start it with ./start.sh (Linux, macOS) or .\start.ps1 (Windows): they create .env with fresh secrets, then run
+#   docker compose up -d --build
+# Everything is built from this repository inside Docker: no Java, Flutter or Node needed on the machine.
+name: swntq-poc
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: swntq
+      POSTGRES_USER: swntq
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run start.sh or start.ps1 first}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U swntq -d swntq"]
+      interval: 5s
+      retries: 20
+
+  # Fictional Egypt Post: the same XML API as Egypt Post's (register, payment/execute, payment/reverse),
+  # with made-up customers and balances. Its page on port 8070 shows accounts and transactions.
+  epost-sim:
+    build: ./epost-sim
+    restart: unless-stopped
+    volumes: [epostdata:/data]
+    ports: ["${SIM_PORT:-8070}:8070"]
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      epost-sim: { condition: service_started }
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/swntq
+      DB_USER: swntq
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      DATA_KEY: ${DATA_KEY}
+      LOOKUP_PEPPER: ${LOOKUP_PEPPER}
+      EGYPT_POST_HMAC_SECRET: ${EGYPT_POST_HMAC_SECRET}
+      # No SMS gateway in the proof of concept: the sign-in code is shown in the app.
+      OTP_DEV_ECHO: "true"
+      # Customers pay from their Egypt Post account only (no SWNTQ balance) until a CBE licence says otherwise.
+      STORED_VALUE_ENABLED: "false"
+      # Egypt Post (README.md, "Egypt Post"): the simulator by default; EGYPT_POST_BASE_URL empty = the built-in mock;
+      # EGYPT_POST_MODE=live with Egypt Post's address = the real thing.
+      EGYPT_POST_MODE: ${EGYPT_POST_MODE:-mock}
+      EGYPT_POST_BASE_URL: ${EGYPT_POST_BASE_URL-http://epost-sim:8070}
+      # Payment links open the customer web app: http://<this machine>/customer/l/<code>
+      PAYMENT_LINK_BASE_URL: ${PUBLIC_URL:-http://localhost}/customer
+      SWNTQ_CONSOLE_BOOTSTRAP_EMAIL: ${CONSOLE_ADMIN_EMAIL}
+      SWNTQ_CONSOLE_BOOTSTRAP_PASSWORD: ${CONSOLE_ADMIN_PASSWORD}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
+
+  # Customer app and merchant app / merchant website / POS (Flutter, built for the web) behind one nginx,
+  # which also forwards the apps' API calls to the backend.
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/web.Dockerfile
+    restart: unless-stopped
+    depends_on: [backend]
+    ports: ["${HTTP_PORT:-80}:8080"]
+
+  # SWNTQ staff back office: Egypt Post and other integrations, fees, settlement, approvals, audit log.
+  console:
+    build: ../../apps/admin-console
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      BACKEND_URL: http://backend:8080
+    ports: ["${CONSOLE_PORT:-8090}:8080"]
+
+volumes:
+  pgdata:
+  epostdata:

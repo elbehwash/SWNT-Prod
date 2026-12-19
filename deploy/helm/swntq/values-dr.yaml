@@ -1,0 +1,31 @@
+# Second site (disaster recovery), layered on values-prod.yaml and your values-site.yaml:
+#   helm upgrade --install swntq deploy/helm/swntq -n swntq -f values-prod.yaml -f values-site.yaml -f values-dr.yaml
+# The database follows the primary site through the shared backup store (replicated to this site's storage). The
+# apps are installed but stopped, so nothing here can take payments or run settlement until you fail over
+# (deploy/dr/README.md).
+postgres:
+  instances: 2
+  recovery:
+    enabled: true
+    sourceServerName: swntq-pg        # the primary site's backups
+  replica:
+    enabled: true
+  backup:
+    enabled: true
+    serverName: swntq-pg-dr           # this site files its own WAL apart from the primary's
+    destinationPath: s3://swntq-pg-backups/prod/
+    endpointURL: https://s3.dr.swntq.internal   # this site's copy of the backup bucket
+  pooler:
+    instances: 2
+api:
+  replicas: 0
+  autoscaling:
+    enabled: false
+worker:
+  replicas: 0
+web:
+  replicas: 1
+console:
+  replicas: 1
+externalSecrets:
+  path: swntq/prod                    # the same secrets: data encrypted at the primary must stay readable here

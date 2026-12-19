@@ -1,0 +1,8 @@
+SWNTQ {{ .Chart.AppVersion }} deployed to {{ .Release.Namespace }} ({{ .Values.global.environment }}).
+
+API:          {{ if .Values.gateway.tls.enabled }}https{{ else }}http{{ end }}://{{ .Values.gateway.hostnames.api }}/v1/...
+{{- if .Values.web.enabled }}
+Back office:  {{ if .Values.gateway.tls.enabled }}https{{ else }}http{{ end }}://{{ .Values.gateway.hostnames.web }}/?view=office
+{{- end }}
+
+Check:  kubectl -n {{ .Release.Namespace }} get pods,cluster

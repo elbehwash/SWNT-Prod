@@ -1,0 +1,286 @@
+{{- $gw := .Values.gateway }}
+{{- if $gw.create }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $gw.name }}
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  gatewayClassName: {{ $gw.className }}
+  listeners:
+    {{- if $gw.tls.enabled }}
+    - name: public
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs: [ { name: {{ $gw.tls.secretName }} } ]
+      allowedRoutes: { namespaces: { from: Same } }
+    {{- if $gw.tls.httpListener }}
+    # Port 80 only redirects to HTTPS, and answers Let's Encrypt's HTTP-01 challenges (cert-manager adds that route).
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes: { namespaces: { from: Same } }
+    {{- end }}
+    {{- else }}
+    - name: public
+      protocol: HTTP
+      port: 80
+      allowedRoutes: { namespaces: { from: Same } }
+    {{- end }}
+    {{- if and $gw.partner.enabled $gw.partner.mtls.enabled }}
+    # Egypt Post's own hostname: the client must present a certificate signed by the CA Egypt Post and SWNTQ agree on.
+    - name: partner
+      protocol: HTTPS
+      port: 443
+      hostname: {{ $gw.partner.mtls.hostname | quote }}
+      tls:
+        mode: Terminate
+        certificateRefs: [ { name: {{ $gw.partner.mtls.serverSecretName }} } ]
+      allowedRoutes: { namespaces: { from: Same } }
+    {{- end }}
+{{- end }}
+{{- if and $gw.create $gw.tls.enabled $gw.tls.httpListener }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "swntq.fullname" . }}-https-redirect
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: http } ]
+  rules:
+    - filters: [ { type: RequestRedirect, requestRedirect: { scheme: https, statusCode: 301 } } ]
+{{- end }}
+---
+# Fixed 404 for paths that must not be reachable from the internet.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: {{ include "swntq.fullname" . }}-not-found
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  directResponse:
+    statusCode: 404
+    contentType: application/json
+    body: { type: Inline, inline: '{"error":"not_found"}' }
+---
+# Public API: only /v1. Actuator, partner and anything else is not routable from the internet.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "swntq.fullname" . }}-api
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: public } ]
+  hostnames: [ {{ $gw.hostnames.api | quote }} ]
+  rules:
+    # The staff console API is never served on the public gateway (it has its own, internal one).
+    - matches:
+        - { path: { type: PathPrefix, value: /v1/admin/ } }
+        - { path: { type: PathPrefix, value: /v1/console-auth/ } }
+      filters:
+        - { type: ExtensionRef, extensionRef: { group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: {{ include "swntq.fullname" . }}-not-found } }
+    - matches: [ { path: { type: PathPrefix, value: /v1/ } } ]
+      filters: [ {{ include "swntq.apiResponseHeaders" . }} ]
+      backendRefs: [ { name: {{ include "swntq.fullname" . }}-api, port: 8080 } ]
+      timeouts: { request: 15s }
+---
+# Sign-in on its own route, so the edge can hold it to a much lower rate per address (OTP SMS pumping, code guessing).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "swntq.fullname" . }}-auth
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: public } ]
+  hostnames: [ {{ $gw.hostnames.api | quote }}{{ if .Values.web.enabled }}, {{ $gw.hostnames.web | quote }}{{ end }} ]
+  rules:
+    - matches: [ { path: { type: PathPrefix, value: /v1/auth/otp/ } } ]
+      filters: [ {{ include "swntq.apiResponseHeaders" . }} ]
+      backendRefs: [ { name: {{ include "swntq.fullname" . }}-api, port: 8080 } ]
+      timeouts: { request: 15s }
+{{- if $gw.partner.enabled }}
+---
+# Egypt Post's calls to SWNTQ (cash top-ups at post offices): /partner/egypt-post/ on the API hostname. Only Egypt
+# Post's source addresses may reach it; the backend also checks each call's HMAC signature and timestamp.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "swntq.fullname" . }}-partner
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  {{- if $gw.partner.mtls.enabled }}
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: partner } ]
+  hostnames: [ {{ $gw.partner.mtls.hostname | quote }} ]
+  {{- else }}
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: public } ]
+  hostnames: [ {{ $gw.hostnames.api | quote }} ]
+  {{- end }}
+  rules:
+    - matches: [ { path: { type: PathPrefix, value: /partner/egypt-post/ } } ]
+      backendRefs: [ { name: {{ include "swntq.fullname" . }}-api, port: 8080 } ]
+      timeouts: { request: 15s }
+{{- if $gw.partner.allowedCIDRs }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ include "swntq.fullname" . }}-partner
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-partner } ]
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: egypt-post
+        action: Allow
+        principal:
+          clientCIDRs: {{- toYaml $gw.partner.allowedCIDRs | nindent 12 }}
+{{- else if eq .Values.global.environment "prod" }}
+{{- fail "gateway.partner.allowedCIDRs must list Egypt Post's source addresses in prod" }}
+{{- end }}
+{{- end }}
+{{- if .Values.web.enabled }}
+---
+# Back office website and its API calls on one origin (no CORS needed).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "swntq.fullname" . }}-web
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: public } ]
+  hostnames: [ {{ $gw.hostnames.web | quote }} ]
+  rules:
+    # The staff console API is never served on the public gateway (it has its own, internal one).
+    - matches:
+        - { path: { type: PathPrefix, value: /v1/admin/ } }
+        - { path: { type: PathPrefix, value: /v1/console-auth/ } }
+      filters:
+        - { type: ExtensionRef, extensionRef: { group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: {{ include "swntq.fullname" . }}-not-found } }
+    - matches: [ { path: { type: PathPrefix, value: /v1/ } } ]
+      filters: [ {{ include "swntq.apiResponseHeaders" . }} ]
+      backendRefs: [ { name: {{ include "swntq.fullname" . }}-api, port: 8080 } ]
+      timeouts: { request: 15s }
+    - matches: [ { path: { type: PathPrefix, value: / } } ]
+      backendRefs: [ { name: {{ include "swntq.fullname" . }}-web, port: 8080 } ]
+{{- end }}
+{{- if $gw.rateLimit.enabled }}
+---
+# Edge protection for the public API: request limits, no retries on payments (a retried POST could pay twice;
+# the apps retry with the same Idempotency-Key instead), and quick ejection of unhealthy pods.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "swntq.fullname" . }}-api
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-api } ]
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit: { requests: {{ $gw.rateLimit.requestsPerSecondPerIP }}, unit: Second }
+          clientSelectors:
+            - sourceCIDR: { type: Distinct, value: 0.0.0.0/0 }
+  timeout:
+    http: { requestTimeout: 15s }
+  healthCheck:
+    passive: { consecutive5XxErrors: 5, interval: 5s, baseEjectionTime: 30s, maxEjectionPercent: 50 }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ $gw.name }}-clients
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: Gateway, name: {{ $gw.name }} } ]
+  {{- if $gw.tls.enabled }}
+  tls: { minVersion: "1.3" }
+  {{- end }}
+  {{- if $gw.proxyProtocol }}
+  proxyProtocol: { optional: false }
+  {{- end }}
+  headers: { withUnderscoresAction: RejectRequest }
+  # Reject encoded slashes and merge double slashes before routing, so /v1/%2e%2e/admin cannot dodge a rule.
+  path: { escapedSlashesAction: RejectRequest, disableMergeSlashes: false }
+  {{- if $gw.trustedProxyHops }}
+  # The load balancer in front adds X-Forwarded-For: take the client address from it, not from the balancer.
+  clientIPDetection: { xForwardedFor: { numTrustedHops: {{ $gw.trustedProxyHops }} } }
+  {{- end }}
+  connection: { bufferLimit: 64Ki }
+  timeout:
+    http: { requestReceivedTimeout: 10s, idleTimeout: 60s }
+{{- end }}
+{{- if $gw.rateLimit.enabled }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "swntq.fullname" . }}-auth
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-auth } ]
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit: { requests: {{ $gw.rateLimit.signInPerMinutePerIP }}, unit: Minute }
+          clientSelectors:
+            - sourceCIDR: { type: Distinct, value: 0.0.0.0/0 }
+  timeout:
+    http: { requestTimeout: 15s }
+{{- end }}
+{{- if and $gw.partner.enabled $gw.partner.mtls.enabled }}
+---
+# Egypt Post's listener accepts only clients with a certificate from the agreed CA (in a ConfigMap or Secret named
+# by caRef). Rotation: add the new CA next to the old one, then remove the old one once Egypt Post has switched.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ $gw.name }}-partner-mtls
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: Gateway, name: {{ $gw.name }}, sectionName: partner } ]
+  tls:
+    minVersion: "1.2"
+    clientValidation:
+      caCertificateRefs: [ { kind: {{ $gw.partner.mtls.caRef.kind }}, name: {{ $gw.partner.mtls.caRef.name }} } ]
+{{- end }}
+{{- if $gw.waf.enabled }}
+---
+# Web application firewall: Coraza with the OWASP Core Rule Set, as a Wasm filter in the gateway. Starts in
+# DetectionOnly (logs what it would block); switch waf.mode to On once the logs show no false positives.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyExtensionPolicy
+metadata:
+  name: {{ include "swntq.fullname" . }}-waf
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-api }
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-auth }
+    {{- if .Values.web.enabled }}
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-web }
+    {{- end }}
+  wasm:
+    - name: coraza
+      rootID: ""
+      failOpen: false
+      code:
+        type: Image
+        image:
+          url: {{ $gw.waf.image | quote }}
+      config:
+        directives_map:
+          default:
+            - Include @demo-conf
+            - Include @crs-setup-conf
+            - SecRuleEngine {{ $gw.waf.mode }}
+            - SecRequestBodyAccess On
+            - SecRequestBodyLimit 65536
+            - Include @owasp_crs/*.conf
+        default_directives: default
+{{- end }}

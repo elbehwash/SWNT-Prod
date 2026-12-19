@@ -1,0 +1,53 @@
+{{- if and (include "swntq.leastPrivilege" .) (not .Values.postgres.replica.enabled) }}
+{{- /* Not on the second site while it is a standby: its database is read-only until failover. */}}
+# Schema migrations for this release, run once as the schema owner. API and worker pods wait for it
+# (init container await-migrations) and never hold rights to change the schema themselves.
+# Migrations must be backward compatible with the previous release (expand first, remove in a later release),
+# because old pods keep serving while new ones start.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "swntq.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "swntq.labelsWith" (list . "migrate") | nindent 4 }}
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "swntq.labelsWith" (list . "migrate") | nindent 8 }}
+        swntq.com/migrations: "true"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      serviceAccountName: {{ include "swntq.fullname" . }}-backend
+      enableServiceLinks: false
+      {{- include "swntq.podSecurity" . | nindent 6 }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "swntq.image" (list . .Values.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [migrate]
+          {{- include "swntq.containerSecurity" . | nindent 10 }}
+          env:
+            # Straight to the primary: Flyway's lock needs a session, which transaction pooling does not keep.
+            - name: DB_URL
+              value: "jdbc:postgresql://{{ include "swntq.pgCluster" . }}-rw:5432/swntq"
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: {{ include "swntq.pgCluster" . }}-app, key: username } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "swntq.pgCluster" . }}-app, key: password } }
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=60 -XX:TieredStopAtLevel=1 -Djava.io.tmpdir=/tmp"
+          resources: {{- toYaml .Values.postgres.migrations.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+{{- end }}

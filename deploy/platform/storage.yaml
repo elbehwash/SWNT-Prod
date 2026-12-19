@@ -1,0 +1,38 @@
+# Default class: disks on the Proxmox Ceph pool, made by the Proxmox CSI driver
+# (helm install proxmox-csi oci://ghcr.io/sergelogvinov/charts/proxmox-csi-plugin -n csi-proxmox --create-namespace
+#  with config.clusters[0] = { url: https://10.20.10.11:8006/api2/json, token_id: "kubernetes-csi@pve!csi",
+#  token_secret: <token>, region: swntq-prod }).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: proxmox-ceph
+  annotations: { storageclass.kubernetes.io/is-default-class: "true" }
+provisioner: csi.proxmox.sinextra.dev
+parameters:
+  storage: vm-pool
+  csi.storage.k8s.io/fstype: xfs
+  cache: none
+  ssd: "true"
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+# nvme-local: the mirrored NVMe on the database workers (mounted at /var/lib/nvme-local), via local-path-provisioner
+# (kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/<version>/deploy/local-path-storage.yaml,
+#  then replace its ConfigMap with the one below).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nvme-local
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: local-path-config
+  namespace: local-path-storage
+data:
+  config.json: |
+    { "nodePathMap": [ { "node": "DEFAULT_PATH_FOR_NON_LISTED_NODES", "paths": ["/var/lib/nvme-local"] } ] }

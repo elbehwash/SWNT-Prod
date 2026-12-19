@@ -1,0 +1,61 @@
+# Strimzi Kafka for production (install the operator first:
+#   helm install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator -n kafka --set watchNamespaces={kafka}).
+# Three brokers that are also controllers (KRaft), one per Proxmox host, 3 copies of every message.
+# Strimzi 0.49+ also serves these kinds as kafka.strimzi.io/v1; use the API version your Strimzi release documents.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: brokers
+  namespace: kafka
+  labels: { strimzi.io/cluster: swntq }
+spec:
+  replicas: 3
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes: [ { id: 0, type: persistent-claim, size: 200Gi, class: proxmox-ceph, deleteClaim: false } ]
+  resources:
+    requests: { cpu: "1", memory: 4Gi }
+    limits: { memory: 4Gi }
+  template:
+    pod:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: swntq.com/proxmox-host
+              labelSelector: { matchLabels: { strimzi.io/cluster: swntq } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: swntq
+  namespace: kafka
+  annotations: { strimzi.io/node-pools: enabled, strimzi.io/kraft: enabled }
+spec:
+  kafka:
+    listeners:
+      - { name: plain, port: 9092, type: internal, tls: false }
+    config:
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      auto.create.topics.enable: false
+  entityOperator:
+    topicOperator: {}
+---
+# Only the SWNTQ backend may connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: kafka-clients, namespace: kafka }
+spec:
+  podSelector: { matchLabels: { strimzi.io/cluster: swntq, strimzi.io/kind: Kafka } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: swntq } }
+          podSelector: { matchLabels: { swntq.com/backend: "true" } }
+      ports: [ { protocol: TCP, port: 9092 } ]
+    - from: [ { podSelector: { matchLabels: { strimzi.io/cluster: swntq } } } ]
+    - from: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kafka } } } ]

@@ -1,0 +1,448 @@
+{
+ "categories": [
+  {
+   "name": "Coffee",
+   "color": "#6F4E37",
+   "products": [
+    {
+     "name": "Espresso",
+     "price": 4000,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "shot",
+       "name": "Extras",
+       "min": 0,
+       "max": 2,
+       "options": [
+        {
+         "id": "shot",
+         "name": "Extra shot",
+         "price": 1200
+        },
+        {
+         "id": "syrup",
+         "name": "Vanilla syrup",
+         "price": 800
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Cappuccino",
+     "price": 6500,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "s",
+         "name": "Small",
+         "price": 0
+        },
+        {
+         "id": "m",
+         "name": "Medium",
+         "price": 1000
+        },
+        {
+         "id": "l",
+         "name": "Large",
+         "price": 2000
+        }
+       ]
+      },
+      {
+       "id": "milk",
+       "name": "Milk",
+       "min": 0,
+       "max": 1,
+       "options": [
+        {
+         "id": "oat",
+         "name": "Oat milk",
+         "price": 1500
+        },
+        {
+         "id": "lf",
+         "name": "Low-fat milk",
+         "price": 0
+        }
+       ]
+      },
+      {
+       "id": "shot",
+       "name": "Extras",
+       "min": 0,
+       "max": 2,
+       "options": [
+        {
+         "id": "shot",
+         "name": "Extra shot",
+         "price": 1200
+        },
+        {
+         "id": "syrup",
+         "name": "Vanilla syrup",
+         "price": 800
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Caffè latte",
+     "price": 7000,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "s",
+         "name": "Small",
+         "price": 0
+        },
+        {
+         "id": "m",
+         "name": "Medium",
+         "price": 1000
+        },
+        {
+         "id": "l",
+         "name": "Large",
+         "price": 2000
+        }
+       ]
+      },
+      {
+       "id": "milk",
+       "name": "Milk",
+       "min": 0,
+       "max": 1,
+       "options": [
+        {
+         "id": "oat",
+         "name": "Oat milk",
+         "price": 1500
+        },
+        {
+         "id": "lf",
+         "name": "Low-fat milk",
+         "price": 0
+        }
+       ]
+      },
+      {
+       "id": "shot",
+       "name": "Extras",
+       "min": 0,
+       "max": 2,
+       "options": [
+        {
+         "id": "shot",
+         "name": "Extra shot",
+         "price": 1200
+        },
+        {
+         "id": "syrup",
+         "name": "Vanilla syrup",
+         "price": 800
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Spanish latte",
+     "price": 8000,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "s",
+         "name": "Small",
+         "price": 0
+        },
+        {
+         "id": "m",
+         "name": "Medium",
+         "price": 1000
+        },
+        {
+         "id": "l",
+         "name": "Large",
+         "price": 2000
+        }
+       ]
+      },
+      {
+       "id": "milk",
+       "name": "Milk",
+       "min": 0,
+       "max": 1,
+       "options": [
+        {
+         "id": "oat",
+         "name": "Oat milk",
+         "price": 1500
+        },
+        {
+         "id": "lf",
+         "name": "Low-fat milk",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Turkish coffee",
+     "price": 3500,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "sugar",
+       "name": "Sugar",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "none",
+         "name": "No sugar",
+         "price": 0
+        },
+        {
+         "id": "med",
+         "name": "Medium",
+         "price": 0
+        },
+        {
+         "id": "sweet",
+         "name": "Sweet",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Tea and more",
+   "color": "#2E8B57",
+   "products": [
+    {
+     "name": "Mint tea",
+     "price": 2500,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "sugar",
+       "name": "Sugar",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "none",
+         "name": "No sugar",
+         "price": 0
+        },
+        {
+         "id": "med",
+         "name": "Medium",
+         "price": 0
+        },
+        {
+         "id": "sweet",
+         "name": "Sweet",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Hot chocolate",
+     "price": 6000,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "s",
+         "name": "Small",
+         "price": 0
+        },
+        {
+         "id": "m",
+         "name": "Medium",
+         "price": 1000
+        },
+        {
+         "id": "l",
+         "name": "Large",
+         "price": 2000
+        }
+       ]
+      },
+      {
+       "id": "milk",
+       "name": "Milk",
+       "min": 0,
+       "max": 1,
+       "options": [
+        {
+         "id": "oat",
+         "name": "Oat milk",
+         "price": 1500
+        },
+        {
+         "id": "lf",
+         "name": "Low-fat milk",
+         "price": 0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Iced tea",
+     "price": 5000,
+     "station": "BAR"
+    }
+   ]
+  },
+  {
+   "name": "Cold drinks",
+   "color": "#1E90FF",
+   "products": [
+    {
+     "name": "Iced latte",
+     "price": 7500,
+     "station": "BAR",
+     "options": [
+      {
+       "id": "size",
+       "name": "Size",
+       "min": 1,
+       "max": 1,
+       "options": [
+        {
+         "id": "s",
+         "name": "Small",
+         "price": 0
+        },
+        {
+         "id": "m",
+         "name": "Medium",
+         "price": 1000
+        },
+        {
+         "id": "l",
+         "name": "Large",
+         "price": 2000
+        }
+       ]
+      },
+      {
+       "id": "milk",
+       "name": "Milk",
+       "min": 0,
+       "max": 1,
+       "options": [
+        {
+         "id": "oat",
+         "name": "Oat milk",
+         "price": 1500
+        },
+        {
+         "id": "lf",
+         "name": "Low-fat milk",
+         "price": 0
+        }
+       ]
+      },
+      {
+       "id": "shot",
+       "name": "Extras",
+       "min": 0,
+       "max": 2,
+       "options": [
+        {
+         "id": "shot",
+         "name": "Extra shot",
+         "price": 1200
+        },
+        {
+         "id": "syrup",
+         "name": "Vanilla syrup",
+         "price": 800
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Mango smoothie",
+     "price": 7000,
+     "station": "BAR"
+    },
+    {
+     "name": "Mineral water",
+     "price": 1500,
+     "station": "NONE",
+     "trackStock": true,
+     "stockQty": 40,
+     "reorderLevel": 10,
+     "barcode": "6220001000029"
+    }
+   ]
+  },
+  {
+   "name": "Bakery",
+   "color": "#D2691E",
+   "products": [
+    {
+     "name": "Butter croissant",
+     "price": 4500,
+     "station": "NONE",
+     "trackStock": true,
+     "stockQty": 18,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Chocolate muffin",
+     "price": 5000,
+     "station": "NONE",
+     "trackStock": true,
+     "stockQty": 4,
+     "reorderLevel": 5
+    },
+    {
+     "name": "Cheese sandwich",
+     "price": 7500,
+     "station": "KITCHEN"
+    }
+   ]
+  }
+ ],
+ "type": "CAFE"
+}
