@@ -54,3 +54,13 @@ kafka:
     # encrypted once the service mesh (security step) is in.
     bootstrap: swntq-kafka-bootstrap.kafka.svc:9092
     namespace: kafka
+externalSecrets:
+  enabled: true
+  path: swntq/prod
+certificates:
+  enabled: true
+monitoring:
+  enabled: true
+imageVerification:
+  enabled: true
+  # set publicKey to the release key's cosign.pub in values-site.yaml (or leave empty for keyless GitHub signatures)

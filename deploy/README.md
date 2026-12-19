@@ -121,9 +121,32 @@ the owner; API and worker pods wait for it in an init container (`await-migratio
 | App logs in as `swntq_app` | 30 connections as `swntq_app`, none as owner; smoke test 9/9 |
 | `swntq_app` tries UPDATE/DELETE on ledger, CREATE/ALTER | refused (backend test, 19/19 tests pass) |
 
-## Still to come (build order in the plan)
+## Production pieces (step 4 to 6)
 
-4. Security: Istio ambient mTLS, Vault + External Secrets, Kyverno (signed images only), audit log.
-5. Monitoring: Prometheus, Grafana, Loki, Tempo, alerts and SLOs.
-6. CI/CD and load tests: build, scan, sign, Argo CD, k6 report.
-7. Proxmox: Terraform and Ansible for the VMs, RKE2, storage and network.
+| Piece | Where | On in prod |
+|---|---|---|
+| Secrets from Vault through External Secrets (backend keys, database role, backup store, first console admin) | `templates/externalsecrets.yaml`, [platform/vault.md](platform/vault.md) | yes |
+| TLS certificates from cert-manager: Let's Encrypt for public names, SWNTQ's own CA for the console | `templates/certificates.yaml`, `platform/cert-manager.yaml` | yes |
+| Only signed SWNTQ images may run (Kyverno, cosign key or keyless GitHub signatures) | `templates/imagepolicy.yaml`, `.github/workflows/images.yml` | yes |
+| Monitoring: scraping, 20 alert rules with runbooks, Grafana dashboard | `templates/monitoring.yaml`, [monitoring/README.md](monitoring/README.md) | yes |
+| Gateway: sign-in limited to 20 a minute per address, security headers, encoded-slash rejection, HTTP to HTTPS | `templates/gateway.yaml` | yes |
+| Egypt Post on its own hostname with mutual TLS | `gateway.partner.mtls` | when Egypt Post has a client certificate |
+| Web application firewall (Coraza + OWASP Core Rule Set) | `gateway.waf` | start in DetectionOnly |
+| Second site: database standby fed from the backup store, apps stopped until failover | `values-dr.yaml`, [dr/README.md](dr/README.md) | at the second site |
+| Release images: build, vulnerability scan, SBOM, signature | `.github/workflows/images.yml` | on every `v*` tag |
+| Argo CD project and applications (manual sync in prod) | [argocd/](argocd/) | |
+
+Every environment renders and validates against the Kubernetes 1.34 and CRD schemas:
+
+```bash
+helm template t deploy/helm/swntq --kube-version 1.34.0 -f deploy/helm/swntq/values-prod.yaml \
+  --set image.digest=sha256:... --set web.image.digest=sha256:... --set console.image.digest=sha256:... \
+  --set 'gateway.partner.allowedCIDRs={198.51.100.0/28}' | kubeconform -strict -summary \
+  -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+```
+
+## Still to come
+
+- Istio ambient (mTLS between pods); network policies already limit every flow.
+- Loki and Tempo for logs and traces next to the metrics.
+- Proxmox: Terraform and Ansible for the VMs, RKE2, storage and network (the install guide covers it by hand today).

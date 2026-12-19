@@ -1,4 +1,5 @@
-{{- if include "swntq.leastPrivilege" . }}
+{{- if and (include "swntq.leastPrivilege" .) (not .Values.postgres.replica.enabled) }}
+{{- /* Not on the second site while it is a standby: its database is read-only until failover. */}}
 # Schema migrations for this release, run once as the schema owner. API and worker pods wait for it
 # (init container await-migrations) and never hold rights to change the schema themselves.
 # Migrations must be backward compatible with the previous release (expand first, remove in a later release),

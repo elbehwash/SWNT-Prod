@@ -1,0 +1,147 @@
+# Signed store builds of the customer app and the merchant app, against the real backend (API_BASE_URL).
+# Run it from the Actions tab (Run workflow). Each half runs only when its secrets exist; otherwise it builds
+# unsigned and says what is missing. Secrets (Settings > Secrets and variables > Actions):
+#
+#   Android (Google Play)
+#     ANDROID_KEYSTORE_BASE64       base64 of the upload keystore (.jks); keep the original offline, never in Git
+#     ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#     PLAY_SERVICE_ACCOUNT_JSON     optional: a Play Console service account (Release manager) to upload directly;
+#                                   without it the signed .aab files are attached to the run for manual upload
+#   iOS (App Store / TestFlight)
+#     APPLE_TEAM_ID, APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_API_KEY (see ios-testflight.yml)
+#
+# Variable (Settings > Secrets and variables > Actions > Variables): API_BASE_URL, e.g. https://api.swntq.com.eg
+# The apps' store records must exist first: Play package names com.swntq.swntq_customer and com.swntq.swntq_merchant,
+# App Store bundle IDs com.swntq.swntqCustomer and com.swntq.swntqMerchant.
+name: Store release
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: Which apps
+        type: choice
+        options: [both, customer, merchant]
+        default: both
+      play_track:
+        description: Google Play track
+        type: choice
+        options: [internal, closed, production]
+        default: internal
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.p.outputs.apps }}
+    steps:
+      - id: p
+        run: |
+          case "${{ inputs.apps }}" in
+            both) echo 'apps=["customer","merchant"]' >> "$GITHUB_OUTPUT" ;;
+            *) echo "apps=[\"${{ inputs.apps }}\"]" >> "$GITHUB_OUTPUT" ;;
+          esac
+          [ -n "${{ vars.API_BASE_URL }}" ] || { echo "::error::Set the API_BASE_URL variable first"; exit 1; }
+
+  android:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { app: "${{ fromJson(needs.plan.outputs.apps) }}" }
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: "3.50.3", cache: true }
+      - name: Upload key
+        if: env.HAS_KEY == 'true'
+        env: { KEYSTORE: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" }
+        run: |
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "SWNTQ_ANDROID_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - name: Build the app bundle
+        working-directory: apps/${{ matrix.app }}
+        env:
+          SWNTQ_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SWNTQ_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SWNTQ_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter pub get
+          # Obfuscated, with symbols kept apart (uploaded below) so crash reports can still be read.
+          flutter build appbundle --release --obfuscate --split-debug-info=build/symbols \
+            --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }} --build-number=${{ github.run_number }}
+          [ "$HAS_KEY" = true ] || echo "Built with the debug key: Google Play will refuse it. Add the Android secrets." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swntq-${{ matrix.app }}-android-${{ github.run_number }}
+          path: |
+            apps/${{ matrix.app }}/build/app/outputs/bundle/release/app-release.aab
+            apps/${{ matrix.app }}/build/symbols
+      - name: Upload to Google Play
+        if: env.HAS_KEY == 'true' && env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.swntq.swntq_${{ matrix.app }}
+          releaseFiles: apps/${{ matrix.app }}/build/app/outputs/bundle/release/app-release.aab
+          track: ${{ inputs.play_track }}
+          status: ${{ inputs.play_track == 'production' && 'draft' || 'completed' }}
+
+  ios:
+    needs: plan
+    runs-on: macos-15
+    strategy:
+      matrix: { app: "${{ fromJson(needs.plan.outputs.apps) }}" }
+    env:
+      HAS_KEYS: ${{ secrets.APP_STORE_CONNECT_API_KEY != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: "3.50.3", cache: true }
+      - name: Compile (unsigned)
+        if: env.HAS_KEYS != 'true'
+        working-directory: apps/${{ matrix.app }}
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }} --build-number=${{ github.run_number }}
+          echo "Built without signing. Add the Apple secrets to upload to TestFlight." >> "$GITHUB_STEP_SUMMARY"
+      - name: Archive, sign and upload to TestFlight
+        if: env.HAS_KEYS == 'true'
+        working-directory: apps/${{ matrix.app }}
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s' "$API_KEY" > "$KEY_PATH"
+          trap 'rm -f "$KEY_PATH"' EXIT
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          flutter pub get
+          flutter build ios --release --config-only --obfuscate --split-debug-info=build/symbols \
+            --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }} --build-number=${{ github.run_number }}
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+          echo "Uploaded ${{ matrix.app }} build ${{ github.run_number }} to TestFlight." >> "$GITHUB_STEP_SUMMARY"

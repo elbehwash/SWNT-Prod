@@ -13,6 +13,14 @@ spec:
   postgresGID: {{ $pg.uid }}
   primaryUpdateStrategy: unsupervised
   enableSuperuserAccess: false
+  {{- if and $pg.replica.enabled (not $pg.recovery.enabled) }}{{ fail "postgres.replica needs postgres.recovery.enabled (it starts from the primary site's backups)" }}{{ end }}
+  {{- if $pg.replica.enabled }}
+  # Second site: a read-only copy that replays the primary site's WAL from the shared backup store. It becomes the
+  # primary only when someone sets replica.enabled=false (deploy/dr/README.md); never automatically.
+  replica:
+    enabled: true
+    source: origin
+  {{- end }}
   bootstrap:
     {{- if $pg.recovery.enabled }}
     {{- if not $pg.backup.serverName }}

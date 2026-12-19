@@ -112,6 +112,7 @@ gateway:
   tls:
     enabled: true
     secretName: swntq-tls      # from cert-manager or the bank's PKI
+    httpListener: true         # port 80: redirect to HTTPS and serve ACME HTTP-01 challenges
   # Per-client rate limit at the edge (requests per second per IP). Finer limits per user/device are in the backend.
   rateLimit:
     enabled: true
@@ -222,6 +223,9 @@ postgres:
     enabled: false
     sourceServerName: swntq-pg  # the cluster name whose backups to use
     targetTime: ""              # e.g. "2026-12-13 10:15:00+03" for point-in-time; empty = latest
+  # Second site (values-dr.yaml): keep this cluster as a standby of the primary site, fed from the backup store.
+  replica:
+    enabled: false
   external:
     host: ""
     port: 5432
@@ -259,3 +263,41 @@ networkPolicy:
   monitoringNamespace: monitoring
   # Namespace where the Envoy Gateway proxies run.
   gatewayNamespace: envoy-gateway-system
+
+# Secrets from Vault through External Secrets (staging and prod). Paths: <path>/backend, <path>/db-runtime,
+# <path>/backup-s3, <path>/console-bootstrap. See deploy/platform/vault.md.
+externalSecrets:
+  enabled: false
+  storeRef: { kind: ClusterSecretStore, name: vault }
+  path: swntq/prod
+  refreshInterval: 1h
+
+# TLS certificates from cert-manager (deploy/platform/cert-manager.yaml defines the issuers).
+certificates:
+  enabled: false
+  publicIssuerRef: { kind: ClusterIssuer, name: swntq-public }       # ACME (Let's Encrypt) or a commercial CA
+  internalIssuerRef: { kind: ClusterIssuer, name: swntq-internal }   # SWNTQ's own CA, for internal-only names
+
+# Prometheus Operator objects: scraping, alert rules, Grafana dashboard (deploy/monitoring/README.md).
+monitoring:
+  enabled: false
+  labels: { release: kube-prometheus-stack }   # what your Prometheus selects rules and monitors by
+  dashboards: true
+  runbookUrl: https://github.com/elbehwash/SWNT-Prod/blob/main/deploy/monitoring/README.md
+  thresholds:
+    errorRatio: 0.02
+    paymentP99Seconds: 3
+    paymentFailureRatio: 0.05
+    verificationQueue: 20
+
+# Admission check that SWNTQ's images are signed by the release pipeline (Kyverno must be installed).
+imageVerification:
+  enabled: false
+  imageReferences: [ "registry.swntq.internal/swntq/*" ]
+  # Either a cosign public key (images signed with the release key) ...
+  publicKey: ""
+  offline: true              # true: do not consult the public transparency log (air-gapped data centre)
+  # ... or keyless signatures from the GitHub release workflow.
+  keyless:
+    issuer: https://token.actions.githubusercontent.com
+    subjectRegExp: "^https://github.com/elbehwash/SWNT-Prod/.github/workflows/images.yml@refs/(heads/main|tags/v.*)$"

@@ -29,11 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // Store builds are signed with SWNTQ's upload key, given by the release workflow (or a developer's machine) through
+    // environment variables; the key never lives in the repository. Without them a release build falls back to the
+    // debug key, which Google Play refuses, so a store build can never go out unsigned by mistake.
+    val uploadKey = System.getenv("SWNTQ_ANDROID_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (uploadKey != null) {
+            create("upload") {
+                storeFile = uploadKey
+                storePassword = System.getenv("SWNTQ_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SWNTQ_ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("SWNTQ_ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (uploadKey != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
     }
 }

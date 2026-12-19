@@ -16,6 +16,13 @@ spec:
         mode: Terminate
         certificateRefs: [ { name: {{ $gw.tls.secretName }} } ]
       allowedRoutes: { namespaces: { from: Same } }
+    {{- if $gw.tls.httpListener }}
+    # Port 80 only redirects to HTTPS, and answers Let's Encrypt's HTTP-01 challenges (cert-manager adds that route).
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes: { namespaces: { from: Same } }
+    {{- end }}
     {{- else }}
     - name: public
       protocol: HTTP
@@ -33,6 +40,18 @@ spec:
         certificateRefs: [ { name: {{ $gw.partner.mtls.serverSecretName }} } ]
       allowedRoutes: { namespaces: { from: Same } }
     {{- end }}
+{{- end }}
+{{- if and $gw.create $gw.tls.enabled $gw.tls.httpListener }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "swntq.fullname" . }}-https-redirect
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: http } ]
+  rules:
+    - filters: [ { type: RequestRedirect, requestRedirect: { scheme: https, statusCode: 301 } } ]
 {{- end }}
 ---
 # Fixed 404 for paths that must not be reachable from the internet.
