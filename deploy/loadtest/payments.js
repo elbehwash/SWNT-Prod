@@ -2,9 +2,11 @@
 //
 //   k6 run -e BASE_URL=http://127.0.0.1:18080 -e HOST=api.swntq.localhost -e RATE=200 -e DURATION=2m payments.js
 //
-// Setup signs in MERCHANTS merchants and CUSTOMERS customers (dev environment only: uses the test post office to
-// top up wallets), then a constant arrival rate of RATE iterations/second runs for DURATION:
-// 80% pay a random merchant EGP 1 from the wallet (signed, idempotent), 20% read wallet history.
+// Setup signs in MERCHANTS merchants and CUSTOMERS customers, then a constant arrival rate of RATE iterations/second
+// runs for DURATION: 80% pay a random merchant EGP 1 (signed, idempotent), 20% read payment history.
+// Default: each customer links an Egypt Post account and pays from it, the only way while stored value is off; the
+// backend must use the sandbox Egypt Post (built-in mock, or the simulator in deploy/compose). WALLET=true instead
+// tops up SWNTQ wallets at the test post office (dev, stored value on) and pays from the wallet.
 import http from 'k6/http';
 import { check, fail } from 'k6';
 import { sha256 } from 'k6/crypto';
@@ -19,6 +21,7 @@ const DURATION = __ENV.DURATION || '1m';
 const MERCHANTS = Number(__ENV.MERCHANTS || 20);
 const CUSTOMERS = Number(__ENV.CUSTOMERS || 200);
 const PIN = '482913';
+const WALLET = __ENV.WALLET === 'true';
 
 const payments = new Counter('swntq_payments_ok');
 const payLatency = new Trend('swntq_payment_ms', true);
@@ -89,8 +92,16 @@ export async function setup() {
     const c = await signIn('CUSTOMER');
     http.put(`${BASE}/v1/me`, JSON.stringify({ fullName: `Load customer ${i}` }), params(c.token));
     http.put(`${BASE}/v1/auth/pin`, JSON.stringify({ pin: PIN }), params(c.token));
-    const t = json(http.post(`${BASE}/v1/dev/post-office/cash`, JSON.stringify({ amount: 2000000 }), params(c.token)));
-    if (t.status !== 'ACCEPTED') fail(`top-up failed: ${JSON.stringify(t)}`);
+    if (WALLET) {
+      const t = json(http.post(`${BASE}/v1/dev/post-office/cash`, JSON.stringify({ amount: 2000000 }), params(c.token)));
+      if (t.status !== 'ACCEPTED') fail(`top-up failed: ${JSON.stringify(t)}`);
+    } else {
+      // Fictional national ID (valid format) and a sandbox account number; the mock opens it with EGP 5,000.
+      const nationalId = '2900101' + String(1000000 + Math.floor(Math.random() * 8999999));
+      const accountNumber = '7' + String(100000000 + Math.floor(Math.random() * 899999999)).padStart(9, '0');
+      const l = json(http.post(`${BASE}/v1/egypt-post/link`, JSON.stringify({ nationalId, accountNumber }), params(c.token)));
+      if (l.mandateStatus !== 'ACTIVE') fail(`Egypt Post link failed: ${JSON.stringify(l)}`);
+    }
     customers.push(c);
   }
   return { merchants, customers };
@@ -108,7 +119,7 @@ async function keyFor(c) {
 export default async function (data) {
   const c = data.customers[exec.scenario.iterationInTest % data.customers.length];
   if (Math.random() < 0.2) {
-    const r = http.get(`${BASE}/v1/wallet/transactions?limit=20`, Object.assign(params(c.token), { tags: { name: 'history' } }));
+    const r = http.get(`${BASE}${WALLET ? '/v1/wallet/transactions' : '/v1/payments'}?limit=20`, Object.assign(params(c.token), { tags: { name: 'history' } }));
     check(r, { 'history 200': (x) => x.status === 200 });
     return;
   }

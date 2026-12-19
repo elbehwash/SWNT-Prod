@@ -299,7 +299,12 @@ class PaymentService(
                     throw Unprocessable("mandate_not_active", "Your Egypt Post debit authorization is not active yet")
                 }
                 // Same key on every retry, so Egypt Post never debits twice for one payment.
-                val debit = rails.debitCustomer(DebitRequest(entryKey, link.accountRef, amount, paymentId.toString(), businessDate, companyFee = fee))
+                // Read here, on the request's own connection: the gateway call runs on another thread.
+                epFee = fees.fee(FeeCodes.EGYPT_POST_IN_APP_DEBIT, amount, now)
+                val debit = rails.debitCustomer(DebitRequest(
+                    entryKey, link.accountRef, amount, paymentId.toString(), businessDate,
+                    companyFee = fee, expectedEgyptPostFee = epFee,
+                ))
                 when (debit) {
                     is RailResult.Success -> { epDebitRef = debit.value.debitRef; debited.accountRef = link.accountRef }
                     is RailResult.Declined -> throw Unprocessable(
@@ -307,7 +312,6 @@ class PaymentService(
                     )
                     is RailResult.Unavailable -> throw PartnerUnavailable("Egypt Post did not confirm the payment. Retry to check its status")
                 }
-                epFee = fees.fee(FeeCodes.EGYPT_POST_IN_APP_DEBIT, amount, now)
                 buildList {
                     add(Leg(PlatformAccounts.EGYPT_POST_ACCOUNT, Side.DEBIT, amount))
                     add(Leg(pending, Side.CREDIT, amount - fee))

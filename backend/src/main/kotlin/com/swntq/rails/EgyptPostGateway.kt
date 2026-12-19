@@ -74,6 +74,8 @@ data class DebitRequest(
     val beneficiaryFee: Long = 0,
     /** SWNTQ's fee on this payment, for Egypt Post's records (CompanyFees on the wire). */
     val companyFee: Long = 0,
+    /** Egypt Post's in-app fee as SWNTQ's fee rules see it. Internal only (never sent): lets the mock book it without a database call. */
+    val expectedEgyptPostFee: Long = 0,
 )
 data class ReverseRequest(val idempotencyKey: String, val accountRef: String, val originalIdempotencyKey: String)
 data class DebitApproved(val debitRef: String, val amount: Long)

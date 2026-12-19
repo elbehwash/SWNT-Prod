@@ -87,7 +87,7 @@ class MockEgyptPostGateway(private val props: RailsProperties, private val fees:
             }
             acc.balance.addAndGet(-req.amount)
             // In-app debits land in SWNTQ's Egypt Post account; Egypt Post's in-app fee (if any) is taken from it.
-            swntqAccount.addAndGet(req.amount - fees.fee(FeeCodes.EGYPT_POST_IN_APP_DEBIT, req.amount))
+            swntqAccount.addAndGet(req.amount - req.expectedEgyptPostFee)
             val approved = DebitApproved("EPD-${seq.incrementAndGet()}", req.amount)
             debits[req.idempotencyKey] = req.businessDate to approved
             return RailResult.Success(approved)

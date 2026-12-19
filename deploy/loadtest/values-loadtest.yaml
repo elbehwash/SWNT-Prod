@@ -6,6 +6,10 @@ backend:
     RL_USER_PER_MIN: 1000000
     RL_PAY_PER_MIN: 1000000
     RL_OTP_IP_HOUR: 1000000
+  extraEnv:
+    # Load-test shops are not verified: lift the monthly cap for unverified businesses.
+    - { name: KYC_UNVERIFIED_MONTHLY_CAP, value: "100000000000" }
 gateway:
   rateLimit:
     requestsPerSecondPerIP: 100000
+    signInPerMinutePerIP: 100000

@@ -89,8 +89,9 @@ POS notices (new online orders, kitchen tickets, table changes) reach every API 
 
 ### Load test (k6, `deploy/loadtest`)
 
-`payments.js` signs in merchants and customers, tops up wallets at the test post office, then runs a constant rate of
-device-signed QR payments (80%) and history reads (20%). `run-in-cluster.sh RATE DURATION` runs it as a Job inside the
+`payments.js` signs in merchants and customers, links each customer's (simulated) Egypt Post account, then runs a
+constant rate of device-signed QR payments paid from that account (80%) and history reads (20%). This is the only
+payment path while stored value is off; `-e WALLET=true` runs the older wallet flow instead. `run-in-cluster.sh RATE DURATION` runs it as a Job inside the
 cluster. Deploy with `-f deploy/loadtest/values-loadtest.yaml` on top of the dev values (lifts per-address limits).
 
 Result on the 4-vCPU sandbox (single k3s node also running 3 Postgres instances, Kafka, Valkey and k6 itself), 13 Dec 2026:
@@ -98,6 +99,22 @@ asked for 100 iterations/s for 60 s; it sustained about 25 payments/s plus reads
 payment p99 3.85 s. The machine was CPU-bound, so this proves correctness under concurrency (every payment
 committed once, all 2,348 outbox events relayed to Kafka), not capacity. The capacity numbers in the plan
 (200 / 1,000 / 2,000 payments/s) are to be measured on the staging servers in step 6.
+
+Egypt Post account payments, backend jar against local Postgres with the built-in Egypt Post mock (50 ms per call),
+same 4-vCPU box also running k6, 19 Dec 2026:
+
+| Asked for | Payments done | Errors | Payment p50 / p99 |
+|---|---|---|---|
+| 40/s, 60 s | 1,925 | 0 | 92 ms (p99) |
+| 100/s, 60 s | 4,809 (61/s) | 0 of 7,061 requests | 83 ms / 956 ms |
+| 200/s, 60 s | 8,062 (101/s) | 3 of 11,153 | 3.1 s / 17 s (CPU saturated: queueing, no collapse) |
+
+The first runs at 100/s collapsed, which found two faults, both fixed: (1) a payment held its database connection while
+waiting for Egypt Post, and the mock needed a second connection on the gateway thread, so the pool deadlocked; the
+fee is now read on the request thread. (2) Database errors inside an Egypt Post call counted as Egypt Post failures
+and opened the circuit breaker, blocking every payment for 30 s; they no longer do. Size `backend.dbPoolSize`
+(default 40) to at least the number of payments you expect in flight at once, because each one keeps its connection
+for the length of the Egypt Post call.
 
 ## Database backups, restore and least privilege (step 3)
 

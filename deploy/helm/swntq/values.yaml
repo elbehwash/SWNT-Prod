@@ -20,7 +20,9 @@ backend:
     baseUrl: ""                # Egypt Post endpoint over the private link
     # CIDRs of Egypt Post's endpoints; egress to anything else is blocked by network policy.
     cidrs: []
-  dbPoolSize: 20
+  # Each payment holds a connection while Egypt Post answers (so a decline rolls everything back): size the pool
+  # for peak payments per second per pod times Egypt Post's answer time, plus headroom. PgBouncer sits in front.
+  dbPoolSize: 40
   # Per-pod limits shared through Valkey (env names as the backend reads them).
   rateLimits:
     RL_ANON_PER_MIN: 120
