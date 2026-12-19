@@ -36,6 +36,8 @@ class StoredValueOffReportTest {
     @Autowired lateinit var days: WorkingDays
     @Autowired lateinit var jdbc: JdbcClient
     @Autowired lateinit var links: com.swntq.identity.EgyptPostLinkService
+    @Autowired lateinit var meters: io.micrometer.core.instrument.MeterRegistry
+    @Autowired lateinit var business: com.swntq.platform.BusinessMetrics
 
     private val base get() = "http://localhost:" + env.getProperty("local.server.port")
     private fun nationalId() = "2900101" + (1_000_000 + kotlin.random.Random.nextInt(8_999_999)).toString()
@@ -88,6 +90,14 @@ class StoredValueOffReportTest {
         assertEquals("SENT", sent.submitStatus)
         assertEquals("e-mail to Egypt Post settlement desk", sent.sentVia)
         assertThrows<Conflict> { settlement.markSent(b, MarkSentBody("again"), UUID.randomUUID()) }
+
+        // What monitoring sees: payments and Egypt Post calls counted by outcome, business gauges from the database.
+        assertTrue(meters.get("swntq.payments").tags("source", "EGYPT_POST_ACCOUNT", "result", "success").counter().count() >= 3)
+        assertTrue(meters.get("swntq.egypt_post.calls").tags("operation", "DEBIT_CUSTOMER", "status", "success").counter().count() >= 3)
+        assertEquals(0.0, meters.get("swntq.egypt_post.breaker_open").gauge().value())
+        business.refresh()
+        assertTrue(meters.get("swntq.merchant_verifications_waiting").gauge().value() >= 0.0)
+        assertEquals(0.0, meters.get("swntq.daily_report_overdue").gauge().value())   // today's file was just sent
     }
 
     @Test

@@ -22,6 +22,17 @@ spec:
       port: 80
       allowedRoutes: { namespaces: { from: Same } }
     {{- end }}
+    {{- if and $gw.partner.enabled $gw.partner.mtls.enabled }}
+    # Egypt Post's own hostname: the client must present a certificate signed by the CA Egypt Post and SWNTQ agree on.
+    - name: partner
+      protocol: HTTPS
+      port: 443
+      hostname: {{ $gw.partner.mtls.hostname | quote }}
+      tls:
+        mode: Terminate
+        certificateRefs: [ { name: {{ $gw.partner.mtls.serverSecretName }} } ]
+      allowedRoutes: { namespaces: { from: Same } }
+    {{- end }}
 {{- end }}
 ---
 # Fixed 404 for paths that must not be reachable from the internet.
@@ -53,6 +64,22 @@ spec:
       filters:
         - { type: ExtensionRef, extensionRef: { group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: {{ include "swntq.fullname" . }}-not-found } }
     - matches: [ { path: { type: PathPrefix, value: /v1/ } } ]
+      filters: [ {{ include "swntq.apiResponseHeaders" . }} ]
+      backendRefs: [ { name: {{ include "swntq.fullname" . }}-api, port: 8080 } ]
+      timeouts: { request: 15s }
+---
+# Sign-in on its own route, so the edge can hold it to a much lower rate per address (OTP SMS pumping, code guessing).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "swntq.fullname" . }}-auth
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: public } ]
+  hostnames: [ {{ $gw.hostnames.api | quote }}{{ if .Values.web.enabled }}, {{ $gw.hostnames.web | quote }}{{ end }} ]
+  rules:
+    - matches: [ { path: { type: PathPrefix, value: /v1/auth/otp/ } } ]
+      filters: [ {{ include "swntq.apiResponseHeaders" . }} ]
       backendRefs: [ { name: {{ include "swntq.fullname" . }}-api, port: 8080 } ]
       timeouts: { request: 15s }
 {{- if $gw.partner.enabled }}
@@ -65,8 +92,13 @@ metadata:
   name: {{ include "swntq.fullname" . }}-partner
   labels: {{- include "swntq.labels" . | nindent 4 }}
 spec:
+  {{- if $gw.partner.mtls.enabled }}
+  parentRefs: [ { name: {{ $gw.name }}, sectionName: partner } ]
+  hostnames: [ {{ $gw.partner.mtls.hostname | quote }} ]
+  {{- else }}
   parentRefs: [ { name: {{ $gw.name }}, sectionName: public } ]
   hostnames: [ {{ $gw.hostnames.api | quote }} ]
+  {{- end }}
   rules:
     - matches: [ { path: { type: PathPrefix, value: /partner/egypt-post/ } } ]
       backendRefs: [ { name: {{ include "swntq.fullname" . }}-api, port: 8080 } ]
@@ -110,6 +142,7 @@ spec:
       filters:
         - { type: ExtensionRef, extensionRef: { group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: {{ include "swntq.fullname" . }}-not-found } }
     - matches: [ { path: { type: PathPrefix, value: /v1/ } } ]
+      filters: [ {{ include "swntq.apiResponseHeaders" . }} ]
       backendRefs: [ { name: {{ include "swntq.fullname" . }}-api, port: 8080 } ]
       timeouts: { request: 15s }
     - matches: [ { path: { type: PathPrefix, value: / } } ]
@@ -152,7 +185,83 @@ spec:
   proxyProtocol: { optional: false }
   {{- end }}
   headers: { withUnderscoresAction: RejectRequest }
+  # Reject encoded slashes and merge double slashes before routing, so /v1/%2e%2e/admin cannot dodge a rule.
+  path: { escapedSlashesAction: RejectRequest, disableMergeSlashes: false }
+  {{- if $gw.trustedProxyHops }}
+  # The load balancer in front adds X-Forwarded-For: take the client address from it, not from the balancer.
+  clientIPDetection: { xForwardedFor: { numTrustedHops: {{ $gw.trustedProxyHops }} } }
+  {{- end }}
   connection: { bufferLimit: 64Ki }
   timeout:
     http: { requestReceivedTimeout: 10s, idleTimeout: 60s }
+{{- end }}
+{{- if $gw.rateLimit.enabled }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "swntq.fullname" . }}-auth
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-auth } ]
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit: { requests: {{ $gw.rateLimit.signInPerMinutePerIP }}, unit: Minute }
+          clientSelectors:
+            - sourceCIDR: { type: Distinct, value: 0.0.0.0/0 }
+  timeout:
+    http: { requestTimeout: 15s }
+{{- end }}
+{{- if and $gw.partner.enabled $gw.partner.mtls.enabled }}
+---
+# Egypt Post's listener accepts only clients with a certificate from the agreed CA (in a ConfigMap or Secret named
+# by caRef). Rotation: add the new CA next to the old one, then remove the old one once Egypt Post has switched.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ $gw.name }}-partner-mtls
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs: [ { group: gateway.networking.k8s.io, kind: Gateway, name: {{ $gw.name }}, sectionName: partner } ]
+  tls:
+    minVersion: "1.2"
+    clientValidation:
+      caCertificateRefs: [ { kind: {{ $gw.partner.mtls.caRef.kind }}, name: {{ $gw.partner.mtls.caRef.name }} } ]
+{{- end }}
+{{- if $gw.waf.enabled }}
+---
+# Web application firewall: Coraza with the OWASP Core Rule Set, as a Wasm filter in the gateway. Starts in
+# DetectionOnly (logs what it would block); switch waf.mode to On once the logs show no false positives.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyExtensionPolicy
+metadata:
+  name: {{ include "swntq.fullname" . }}-waf
+  labels: {{- include "swntq.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-api }
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-auth }
+    {{- if .Values.web.enabled }}
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ include "swntq.fullname" . }}-web }
+    {{- end }}
+  wasm:
+    - name: coraza
+      rootID: ""
+      failOpen: false
+      code:
+        type: Image
+        image:
+          url: {{ $gw.waf.image | quote }}
+      config:
+        directives_map:
+          default:
+            - Include @demo-conf
+            - Include @crs-setup-conf
+            - SecRuleEngine {{ $gw.waf.mode }}
+            - SecRequestBodyAccess On
+            - SecRequestBodyLimit 65536
+            - Include @owasp_crs/*.conf
+        default_directives: default
 {{- end }}

@@ -10,6 +10,12 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 swntq.com/environment: {{ .Values.global.environment }}
 {{- end -}}
 
+{{/* common labels plus the component name, for objects that are also selected: include "swntq.labelsWith" (list $ "api") */}}
+{{- define "swntq.labelsWith" -}}
+{{ include "swntq.labels" (index . 0) }}
+app.kubernetes.io/name: swntq-{{ index . 1 }}
+{{- end -}}
+
 {{/* selector labels for one component: include "swntq.selector" (list $ "api") */}}
 {{- define "swntq.selector" -}}
 {{- $ := index . 0 -}}
@@ -167,4 +173,9 @@ jdbc:postgresql://{{ include "swntq.dbHost" . }}:5432/swntq{{ if .Values.postgre
 {{- define "swntq.selectorInline" -}}
 {{- $ := index . 0 -}}
 { app.kubernetes.io/name: swntq-{{ index . 1 }}, app.kubernetes.io/instance: {{ $.Release.Name }} }
+{{- end -}}
+
+{{/* Response headers on every API answer: never cached, never sniffed, HTTPS only. */}}
+{{- define "swntq.apiResponseHeaders" -}}
+{ type: ResponseHeaderModifier, responseHeaderModifier: { set: [ { name: Cache-Control, value: no-store }, { name: X-Content-Type-Options, value: nosniff }, { name: Strict-Transport-Security, value: "max-age=31536000; includeSubDomains" }, { name: Referrer-Policy, value: no-referrer } ], remove: [ Server, X-Powered-By ] } }
 {{- end -}}

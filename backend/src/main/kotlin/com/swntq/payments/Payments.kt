@@ -104,6 +104,7 @@ class PaymentService(
     private val devices: com.swntq.identity.DeviceService,
     private val kyc: com.swntq.identity.KycProperties,
     private val kyb: com.swntq.merchant.MerchantVerificationService,
+    private val meters: io.micrometer.core.instrument.MeterRegistry,
 ) {
     // ------------------------------------------------------------------ merchant side
 
@@ -176,6 +177,21 @@ class PaymentService(
      * customer always returns the first result and never charges twice.
      */
     fun pay(payerId: UUID, idempotencyKey: String, body: PayRequest, deviceId: UUID? = null): PaymentReceipt {
+        val sample = io.micrometer.core.instrument.Timer.start(meters)
+        var result = "error"
+        try {
+            return payCounted(payerId, idempotencyKey, body, deviceId).also { result = "success" }
+        } catch (e: com.swntq.common.ApiException) {
+            result = e.code
+            throw e
+        } finally {
+            val source = (body.source ?: if (features.storedValue) PaymentSource.WALLET else PaymentSource.EGYPT_POST_ACCOUNT).name
+            meters.counter("swntq.payments", "source", source, "result", result).increment()
+            sample.stop(io.micrometer.core.instrument.Timer.builder("swntq.payment.duration").tag("source", source).publishPercentileHistogram().register(meters))
+        }
+    }
+
+    private fun payCounted(payerId: UUID, idempotencyKey: String, body: PayRequest, deviceId: UUID?): PaymentReceipt {
         if (idempotencyKey.length !in 8..100) throw BadRequest("invalid_idempotency_key", "Idempotency-Key must be 8 to 100 characters")
         val source = body.source ?: if (features.storedValue) PaymentSource.WALLET else PaymentSource.EGYPT_POST_ACCOUNT
         if (source == PaymentSource.WALLET && !features.storedValue) {

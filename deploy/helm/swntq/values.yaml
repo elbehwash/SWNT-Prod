@@ -116,12 +116,26 @@ gateway:
   rateLimit:
     enabled: true
     requestsPerSecondPerIP: 50
+    signInPerMinutePerIP: 20   # /v1/auth/otp/*: sign-in codes; the backend also limits per phone (3 per 10 min)
   # true when a TCP load balancer in front (HAProxy) sends the PROXY protocol, so the real client IP is known.
   proxyProtocol: false
+  # Or: how many proxies in front add X-Forwarded-For (0 = use the connection's address). Use one or the other.
+  trustedProxyHops: 0
   # Route for Egypt Post's calls into SWNTQ (cash top-ups): https://<api host>/partner/egypt-post/v1/...
   partner:
     enabled: true
     allowedCIDRs: []           # Egypt Post's source addresses; required in prod
+    # Mutual TLS on a hostname of its own: Egypt Post presents a client certificate from the agreed CA.
+    mtls:
+      enabled: false
+      hostname: partner.swntq.example
+      serverSecretName: swntq-partner-tls
+      caRef: { kind: ConfigMap, name: egypt-post-client-ca }   # PEM bundle under the key ca.crt
+  # Web application firewall (Coraza + OWASP CRS as a Wasm filter). DetectionOnly logs; On blocks.
+  waf:
+    enabled: false
+    mode: DetectionOnly
+    image: ghcr.io/corazawaf/coraza-proxy-wasm:0.5.0
 
 postgres:
   # mode: cnpg    = this chart creates a CloudNativePG cluster (the operator must be installed)

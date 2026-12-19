@@ -7,8 +7,7 @@ kind: Deployment
 metadata:
   name: {{ $fn }}-console
   labels:
-    {{- include "swntq.labels" . | nindent 4 }}
-    {{- include "swntq.selector" (list . "console") | nindent 4 }}
+    {{- include "swntq.labelsWith" (list . "console") | nindent 4 }}
 spec:
   replicas: {{ $c.replicas }}
   selector:
@@ -16,8 +15,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "swntq.labels" . | nindent 8 }}
-        {{- include "swntq.selector" (list . "console") | nindent 8 }}
+        {{- include "swntq.labelsWith" (list . "console") | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false

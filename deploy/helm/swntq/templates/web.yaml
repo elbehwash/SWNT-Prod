@@ -4,8 +4,7 @@ kind: Deployment
 metadata:
   name: {{ include "swntq.fullname" . }}-web
   labels:
-    {{- include "swntq.labels" . | nindent 4 }}
-    {{- include "swntq.selector" (list . "web") | nindent 4 }}
+    {{- include "swntq.labelsWith" (list . "web") | nindent 4 }}
 spec:
   replicas: {{ .Values.web.replicas }}
   selector:
@@ -13,8 +12,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "swntq.labels" . | nindent 8 }}
-        {{- include "swntq.selector" (list . "web") | nindent 8 }}
+        {{- include "swntq.labelsWith" (list . "web") | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false

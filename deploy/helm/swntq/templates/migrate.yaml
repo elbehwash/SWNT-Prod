@@ -8,8 +8,7 @@ kind: Job
 metadata:
   name: {{ include "swntq.fullname" . }}-migrate-{{ .Release.Revision }}
   labels:
-    {{- include "swntq.labels" . | nindent 4 }}
-    {{- include "swntq.selector" (list . "migrate") | nindent 4 }}
+    {{- include "swntq.labelsWith" (list . "migrate") | nindent 4 }}
 spec:
   backoffLimit: 6
   activeDeadlineSeconds: 1800
@@ -17,8 +16,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "swntq.labels" . | nindent 8 }}
-        {{- include "swntq.selector" (list . "migrate") | nindent 8 }}
+        {{- include "swntq.labelsWith" (list . "migrate") | nindent 8 }}
         swntq.com/migrations: "true"
     spec:
       restartPolicy: Never

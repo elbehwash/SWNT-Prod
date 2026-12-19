@@ -9,8 +9,7 @@ kind: Deployment
 metadata:
   name: {{ include "swntq.fullname" $ }}-{{ $role }}
   labels:
-    {{- include "swntq.labels" $ | nindent 4 }}
-    {{- include "swntq.selector" (list $ $role) | nindent 4 }}
+    {{- include "swntq.labelsWith" (list $ $role) | nindent 4 }}
 spec:
   {{- if not (and (eq $role "api") $.Values.api.autoscaling.enabled) }}
   replicas: {{ $cfg.replicas }}
@@ -28,8 +27,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "swntq.labels" $ | nindent 8 }}
-        {{- include "swntq.selector" (list $ $role) | nindent 8 }}
+        {{- include "swntq.labelsWith" (list $ $role) | nindent 8 }}
         swntq.com/backend: "true"
       annotations:
         prometheus.io/scrape: "true"

@@ -29,6 +29,7 @@ class RailClient(
     private val jdbc: JdbcClient,
     private val json: ObjectMapper,
     private val clock: Clock,
+    private val meters: io.micrometer.core.instrument.MeterRegistry,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val executor = Executors.newVirtualThreadPerTaskExecutor()
@@ -52,6 +53,10 @@ class RailClient(
     fun fetchStatement(date: LocalDate) = call("STATEMENT", "statement:$date", null, date) { gateway.fetchStatement(date) }
 
     fun breakerOpen(): Boolean = clock.millis() < openUntil.get()
+
+    init {
+        io.micrometer.core.instrument.Gauge.builder("swntq.egypt_post.breaker_open", this) { if (it.breakerOpen()) 1.0 else 0.0 }.register(meters)
+    }
 
     private fun <T> call(op: String, key: String, amount: Long?, logged: Any, fn: () -> RailResult<T>): RailResult<T> {
         val started = clock.millis()
@@ -81,7 +86,16 @@ class RailClient(
         } finally {
             inFlight.release()
         }
-        record(op, key, amount, logged, result, (clock.millis() - started).toInt())
+        val ms = clock.millis() - started
+        record(op, key, amount, logged, result, ms.toInt())
+        val status = when (result) {
+            is RailResult.Success -> "success"
+            is RailResult.Declined -> "declined"
+            is RailResult.Unavailable -> if (result.unsupported) "unsupported" else "unavailable"
+        }
+        meters.counter("swntq.egypt_post.calls", "operation", op, "status", status).increment()
+        io.micrometer.core.instrument.Timer.builder("swntq.egypt_post.duration").tag("operation", op).publishPercentileHistogram()
+            .register(meters).record(java.time.Duration.ofMillis(ms))
         return result
     }
 
