@@ -106,10 +106,21 @@ class AuthService(
                 """SELECT r.user_id, r.device_id FROM refresh_token r JOIN device d ON d.id = r.device_id
                    WHERE r.token_hash = ? AND NOT r.revoked AND r.expires_at > now() AND d.active FOR UPDATE OF r""",
             ).param(hash).query { rs, _ -> rs.getObject(1, UUID::class.java) to rs.getObject(2, UUID::class.java) }
-                .optional().orElse(null) ?: throw Unauthorized("invalid_refresh", "Please sign in again")
-            jdbc.sql("UPDATE refresh_token SET revoked = TRUE WHERE token_hash = ?").param(hash).update() // rotation
+                .optional().orElse(null) ?: return@execute null
+            jdbc.sql("UPDATE refresh_token SET revoked = TRUE, revoked_at = now() WHERE token_hash = ?").param(hash).update() // rotation
+            jdbc.sql("UPDATE device SET last_seen_at = now() WHERE id = ?").param(row.second).update()
             row
-        }!!
+        } ?: run {
+            // A refresh token used up more than a minute ago: someone holds a copy. Sign that device out everywhere.
+            val reused = jdbc.sql("SELECT device_id FROM refresh_token WHERE token_hash = ? AND revoked AND revoked_at < now() - INTERVAL '1 minute'").param(hash)
+                .query(UUID::class.java).optional().orElse(null)
+            if (reused != null) {
+                log.warn("Refresh token reused for device {}: signing it out", reused)
+                jdbc.sql("UPDATE device SET active = FALSE, revoked_reason = 'REFRESH_TOKEN_REUSED' WHERE id = ? AND active").param(reused).update()
+                jdbc.sql("UPDATE refresh_token SET revoked = TRUE WHERE device_id = ?").param(reused).update()
+            }
+            throw Unauthorized("invalid_refresh", "Please sign in again")
+        }
         return issue(users.find(userId)!!, deviceId)
     }
 

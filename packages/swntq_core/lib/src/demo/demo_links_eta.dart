@@ -8,6 +8,23 @@ extension _LinksEta on DemoBackend {
   Object? _linksEtaRoute(String method, String path, Map<String, String> query, Map<String, dynamic>? b, Map<String, dynamic> s, Map<String, dynamic> m) {
     final key = '$method $path';
     switch (key) {
+      case 'GET /v1/merchant/verification/governorates':
+        return const ['Cairo', 'Giza', 'Alexandria', 'Qalyubia', 'Monufia', 'Gharbia', 'Dakahlia', 'Sharqia', 'Asyut', 'Luxor', 'Aswan'];
+      case 'GET /v1/merchant/verification':
+        return _verification(s, m);
+      case 'PUT /v1/merchant/verification':
+        final tax = (b!['taxRegNo'] as String? ?? '').replaceAll('-', '').trim();
+        if (!RegExp(r'^\d{9}$').hasMatch(tax)) throw _Err(400, 'invalid_tax_reg', 'The tax registration number is 9 digits');
+        final nid = (b['ownerNationalId'] as String? ?? '').trim();
+        if (!RegExp(r'^[23]\d{13}$').hasMatch(nid)) throw _Err(400, 'invalid_national_id', 'Enter the 14-digit national ID number');
+        if ((b['governorate'] as String? ?? '').isEmpty) throw _Err(400, 'invalid_governorate', 'Choose a governorate');
+        m['verification'] = {
+          'status': 'SUBMITTED', 'legalName': b['legalName'], 'commercialRegNo': b['commercialRegNo'], 'taxRegNo': tax,
+          'ownerName': b['ownerName'], 'ownerNationalIdLast4': nid.substring(10), 'governorate': b['governorate'], 'address': b['address'],
+          'submittedAt': _nowIso(),
+        };
+        _save(s);
+        return _verification(s, m);
       case 'POST /v1/merchant/payment-links':
         final amount = b!['amount'] as int? ?? 0;
         if (amount <= 0) throw _Err(400, 'invalid_amount', 'Amount must be positive');
@@ -118,4 +135,10 @@ extension _LinksEta on DemoBackend {
   }
 
   String _nowIso() => DateTime.now().toUtc().toIso8601String();
+
+  Map<String, dynamic> _verification(Map<String, dynamic> s, Map<String, dynamic> m) {
+    final v = ((m['verification'] as Map?) ?? {'status': 'UNVERIFIED'}).cast<String, dynamic>();
+    final volume = (s['payments'] as List).cast<Map>().where((p) => p['merchantId'] == m['id']).fold<int>(0, (a, p) => a + (p['amount'] as int? ?? 0));
+    return {...v, 'merchantId': m['id'], 'merchantName': m['name'], 'monthVolume': volume, 'monthlyCap': v['status'] == 'APPROVED' ? null : 2000000};
+  }
 }

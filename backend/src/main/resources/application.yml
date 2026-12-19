@@ -54,6 +54,13 @@ swntq:
     enabled: ${JOBS_ENABLED:true}
   links:
     base-url: ${PAYMENT_LINK_BASE_URL:https://pay.swntq.com}
+  kyc:
+    # Amounts in piastres. A phone signed in on an account that already had one pays less for its first hours.
+    new-device-hours: ${KYC_NEW_DEVICE_HOURS:24}
+    new-device-per-payment: ${KYC_NEW_DEVICE_PER_PAYMENT:100000}
+    new-device-daily: ${KYC_NEW_DEVICE_DAILY:200000}
+    # A business takes at most this much a calendar month until a console operator verifies it (EGP 20,000).
+    unverified-monthly-cap: ${KYC_UNVERIFIED_MONTHLY_CAP:2000000}
   db:
     read-url: ${DB_READ_URL:}           # Postgres replicas for history and reports; empty = primary
     read-pool-size: ${DB_READ_POOL:20}

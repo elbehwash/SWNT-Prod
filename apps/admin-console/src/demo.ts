@@ -2,6 +2,7 @@
 // shapes, roles and rules (two-person approval for live, secrets never shown, audit chain). Kept in
 // localStorage under swntq.demo.console, so the demo page's "Start over" resets it.
 import type {
+  Verification,
   AuditEntry, Call, Change, ChangeKind, Env, FeeRule, FieldSpec, Health, ReconException, Report, Role, SecretState, StaffUser, Summary,
 } from './types'
 
@@ -17,7 +18,7 @@ interface StoredChange extends Change { payload: Record<string, unknown> }
 interface State {
   users: User[]; sessions: Record<string, { userId: string; expiresAt: string }>; tickets: Record<string, { userId: string; stage: string }>
   integ: Record<string, Integ>; secrets: Secret[]; changes: StoredChange[]; audit: (AuditEntry & { prev: string; hash: string })[]
-  calls: Call[]; fees: FeeRule[]; reports: Report[]; exceptions: ReconException[]; balance: number
+  calls: Call[]; fees: FeeRule[]; reports: Report[]; exceptions: ReconException[]; balance: number; verifications: Verification[]
 }
 
 const F = (name: string, label: string, type: FieldSpec['type'], o: Partial<FieldSpec> = {}): FieldSpec => ({
@@ -71,7 +72,7 @@ const bad = (code: string, msg: string) => new Fail(400, code, msg)
 
 let state: State
 function load(): State {
-  try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s) } catch { /* private mode */ }
+  try { const s = localStorage.getItem(KEY); if (s) { const old = JSON.parse(s); if (Array.isArray(old.verifications)) return old } } catch { /* private mode */ }
   return seed()
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* ignore */ } }
@@ -85,7 +86,7 @@ function seed(): State {
   const approved = { status: 'APPROVED' as const, proposedBy: null, decidedBy: null }
   const users = [user('amr@swntq.demo', 'Amr', 'ADMIN', 1), user('mona@swntq.demo', 'Mona', 'ADMIN', 2), user('karim@swntq.demo', 'Karim', 'OPERATOR', 1), user('salma@swntq.demo', 'Salma', 'VIEWER', 5)]
   const s: State = {
-    users, sessions: {}, tickets: {}, secrets: [], changes: [], audit: [], calls: [], balance: 1_046_250_00, exceptions: [], reports: [],
+    users, sessions: {}, tickets: {}, secrets: [], changes: [], audit: [], calls: [], balance: 1_046_250_00, exceptions: [], reports: [], verifications: [],
     integ: {
       'egypt-post': { enabled: true, activeEnv: 'SANDBOX', settings: { SANDBOX: { healthPath: '/v1/health', timeoutMs: '3000', breakerFailureThreshold: '5', breakerOpenSeconds: '30' }, LIVE: { healthPath: '/v1/health', timeoutMs: '3000', breakerFailureThreshold: '5', breakerOpenSeconds: '30' } } },
       'eta-ereceipt': { enabled: false, activeEnv: 'SANDBOX', settings: { SANDBOX: { identityUrl: 'https://id.preprod.eta.gov.eg', apiUrl: 'https://api.preprod.invoicing.eta.gov.eg', posOsVersion: 'Android' }, LIVE: { identityUrl: 'https://id.eta.gov.eg', apiUrl: 'https://api.invoicing.eta.gov.eg', posOsVersion: 'Android' } } },
@@ -122,9 +123,17 @@ function seed(): State {
     const cashCount = 120 + Math.round(rnd() * 90), cashAmount = cashCount * Math.round(25000 + rnd() * 30000)
     const cashFees = Math.round(cashCount * 600 + cashAmount * 0.0007)
     const value = new Date(d); do { value.setUTCDate(value.getUTCDate() + 1) } while (value.getUTCDay() === 5 || value.getUTCDay() === 6)
-    s.reports.push({ businessDate: iso(d).slice(0, 10), cashCount, cashAmount, cashFees, debitCount: 300 + Math.round(rnd() * 200), debitAmount: Math.round(9_000_000 + rnd() * 6_000_000), debitFees: 0, expectedNetToBank: cashAmount - cashFees, expectedValueDate: iso(value).slice(0, 10), submitStatus: 'SUBMITTED' })
+    s.reports.push({ businessDate: iso(d).slice(0, 10), cashCount, cashAmount, cashFees, debitCount: 300 + Math.round(rnd() * 200), debitAmount: Math.round(9_000_000 + rnd() * 6_000_000), debitFees: 0, expectedNetToBank: cashAmount - cashFees, expectedValueDate: iso(value).slice(0, 10), submitStatus: made === 0 ? 'READY' : 'SENT',
+      refundCount: 3 + Math.round(rnd() * 5), refundAmount: Math.round(40_000 + rnd() * 90_000), reversalCount: Math.round(rnd() * 2), sha256: 'demo' + made, sentVia: made === 0 ? null : 'e-mail to the settlement desk' })
+    const last = s.reports[s.reports.length - 1]; last.swntqFees = Math.round(last.debitAmount * 0.01); last.feeShare = Math.round(last.swntqFees * 0.3)
     made++
   }
+  const day = (n: number) => iso(new Date(t - n * 86_400_000))
+  s.verifications.push(
+    { merchantId: uid(), merchantName: 'Pharmacy Nour', status: 'SUBMITTED', legalName: 'Nour Pharmacies LLC', commercialRegNo: '184522', taxRegNo: '512334901', ownerName: 'Nour El-Din Saleh', ownerNationalIdLast4: '2245', governorate: 'Monufia', address: '14 Gamal Abdel Nasser St, Shebin El Kom', submittedAt: day(1), reviewedAt: null, reviewNote: null, monthVolume: 1_245_000, monthlyCap: 2_000_000 },
+    { merchantId: uid(), merchantName: 'Cafe Tahrir', status: 'SUBMITTED', legalName: 'Tahrir Coffee House', commercialRegNo: '90311', taxRegNo: '600122478', ownerName: 'Samir Fathy', ownerNationalIdLast4: '7781', governorate: 'Cairo', address: '3 Mohamed Mahmoud St, Downtown', submittedAt: day(0.3), reviewedAt: null, reviewNote: null, monthVolume: 382_500, monthlyCap: 2_000_000 },
+    { merchantId: uid(), merchantName: 'Boutique Leila', status: 'APPROVED', legalName: 'Leila Fashion LLC', commercialRegNo: '123456', taxRegNo: '123456789', ownerName: 'Leila Hassan', ownerNationalIdLast4: '4567', governorate: 'Giza', address: '12 Tahrir St, Dokki', submittedAt: day(6), reviewedAt: day(5), reviewNote: 'CR extract and tax card checked', monthVolume: 6_830_000, monthlyCap: null },
+  )
   const r0 = s.reports[1]
   s.exceptions.push({ id: uid(), businessDate: r0.businessDate, kind: 'AMOUNT_MISMATCH', detail: 'Cash collection EPC-58213: SWNTQ EGP 500.00, Egypt Post EGP 50.00', amountOurs: 50000, amountTheirs: 5000, disputedAmount: 45000, dueDate: s.reports[0].expectedValueDate, status: 'OPEN' })
 
@@ -488,6 +497,19 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/v1\/admin\/settlement\/report\.csv$/, c => {
     need(c, 'VIEWER'); const r = state.reports.find(x => x.businessDate === c.q.get('date')); if (!r) throw new Fail(404, 'not_found', 'Settlement report not found')
     return `record,reference,kind,amount_piastres,fee_piastres\nT,${r.businessDate},CASH_TOTAL,${r.cashAmount},${r.cashFees}\nT,${r.businessDate},IN_APP_DEBIT_TOTAL,${r.debitAmount},${r.debitFees}\nT,${r.expectedValueDate},EXPECTED_NET_TO_BANK,${r.expectedNetToBank},0\n`
+  }],
+  ['POST', /^\/v1\/admin\/settlement\/reports\/([\d-]+)\/sent$/, (c, m) => {
+    const u = need(c, 'OPERATOR'); const r = state.reports.find(x => x.businessDate === m[1]); if (!r) throw new Fail(404, 'not_found', 'Settlement report not found')
+    if (r.submitStatus !== 'READY' && r.submitStatus !== 'FAILED') throw new Fail(409, 'report_not_ready', 'This report is not waiting to be sent')
+    r.submitStatus = 'SENT'; r.sentVia = String(c.body.via); record(u, 'SETTLEMENT_REPORT_SENT_BY_HAND', 'settlement:' + r.businessDate, { via: c.body.via }); return r
+  }],
+  ['GET', /^\/v1\/admin\/merchant-verifications$/, c => { need(c, 'VIEWER'); const st = c.q.get('status'); return state.verifications.filter(v => !st || v.status === st) }],
+  ['POST', /^\/v1\/admin\/merchant-verifications\/([\w-]+)\/review$/, (c, m) => {
+    const u = need(c, 'OPERATOR'); const v = state.verifications.find(x => x.merchantId === m[1]); if (!v) throw new Fail(404, 'not_found', 'Business not found')
+    if (v.status !== 'SUBMITTED') throw new Fail(409, 'not_submitted', 'This business has nothing waiting for review')
+    const decision = String(c.body.decision); if (decision === 'REJECTED' && !c.body.note) throw new Fail(400, 'note_required', 'Say what the business must fix')
+    v.status = decision; v.reviewNote = (c.body.note as string) ?? null; v.reviewedAt = iso(now()); if (decision === 'APPROVED') v.monthlyCap = null
+    record(u, 'MERCHANT_VERIFICATION_' + decision, 'merchant:' + v.merchantId, { note: c.body.note }); return v
   }],
   ['GET', /^\/v1\/admin\/treasury\/prefund$/, c => {
     need(c, 'VIEWER'); const required = 98_400_000

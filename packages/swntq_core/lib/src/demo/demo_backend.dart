@@ -173,6 +173,10 @@ class DemoBackend extends http.BaseClient {
     if (user == null) throw _Err(401, 'unauthorized', 'Sign in again');
 
     switch (key) {
+      case 'GET /v1/me/devices':
+        return [
+          {'id': 'demo-device', 'name': 'This phone', 'createdAt': DateTime.now().toUtc().subtract(const Duration(days: 30)).toIso8601String(), 'lastSeenAt': null, 'current': true, 'restrictedUntil': null},
+        ];
       case 'GET /v1/me':
         return _me(user);
       case 'PUT /v1/me':
@@ -254,7 +258,7 @@ class DemoBackend extends http.BaseClient {
       }
       if (m == null) throw _Err(404, 'not_found', 'Business not found');
       if (path.startsWith('/v1/pos/')) return _posRoute(method, path, query, b, s, m, staffToken);
-      if (path.startsWith('/v1/merchant/payment-links') || path.startsWith('/v1/merchant/eta')) {
+      if (path.startsWith('/v1/merchant/payment-links') || path.startsWith('/v1/merchant/eta') || path.startsWith('/v1/merchant/verification')) {
         final r = _linksEtaRoute(method, path, query, b, s, m);
         if (!identical(r, _notFound)) return r;
       }

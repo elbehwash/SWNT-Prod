@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { get, post } from './api'
-import { can, type AuditEntry, type Change, type ChainCheck, type Role, type StaffUser, type Summary } from './types'
-import { Copy, EnvBadge, Loading, Modal, Pill, label, pct, useAction, useLoad, useMe, when, whenFull } from './ui'
+import { can, type AuditEntry, type Change, type ChainCheck, type Role, type StaffUser, type Summary, type Verification } from './types'
+import { Copy, EnvBadge, Loading, Modal, Pill, egp, label, pct, useAction, useLoad, useMe, when, whenFull } from './ui'
 
 // ------------------------------------------------------------------ home
 
@@ -177,6 +177,56 @@ export function Staff() {
         <p style={{ margin: 0 }}>Give this to {temp?.email} in person or by phone, not by email. It works once: at first sign-in they choose their own password and set up their authenticator app. It will not be shown again.</p>
         <pre>{temp?.password}</pre>
         <div className="row">{temp && <Copy text={temp.password} />}<button onClick={() => setTemp(null)}>Done</button></div>
+      </Modal>
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ business verification (KYB)
+
+export function Verifications() {
+  const me = useMe()
+  const [status, setStatus] = useState('SUBMITTED')
+  const list = useLoad(() => get<Verification[]>('/v1/admin/merchant-verifications' + (status ? '?status=' + status : '')), [status])
+  const [open, setOpen] = useState<Verification | null>(null)
+  const [decision, setDecision] = useState('APPROVED')
+  const [note, setNote] = useState('')
+  const { busy, run } = useAction()
+
+  const decide = (e: FormEvent) => {
+    e.preventDefault()
+    run(() => post(`/v1/admin/merchant-verifications/${open!.merchantId}/review`, { decision, note: note || null }), decision === 'APPROVED' ? 'Business verified' : 'Sent back to the business')
+      .then(ok => { if (ok) { setOpen(null); setNote(''); list.reload() } })
+  }
+
+  return (
+    <>
+      <div className="page-head"><div><h1>Business verification</h1><p>Check each business's details against its commercial register extract, tax card and the owner's national ID before approving. Until approved, a business takes at most EGP 20,000 a month.</p></div></div>
+      <div className="seg" role="group" aria-label="Show" style={{ marginBottom: 14 }}>
+        {[['SUBMITTED', 'Waiting'], ['REJECTED', 'Sent back'], ['APPROVED', 'Verified'], ['', 'All']].map(([v, t]) => <button key={v} aria-pressed={status === v} onClick={() => setStatus(v)}>{t}</button>)}
+      </div>
+      {!list.data ? <Loading error={list.error} /> : list.data.length === 0 ? <p className="muted">Nothing here.</p> : (
+        <div className="scroll"><table>
+          <thead><tr><th>Business</th><th>Legal details</th><th>Owner</th><th className="num">This month</th><th>Sent</th><th>Status</th><th></th></tr></thead>
+          <tbody>{list.data.map(v => (
+            <tr key={v.merchantId}><td><b>{v.merchantName}</b><div className="small muted">{v.governorate}</div></td>
+              <td className="small">{v.legalName}<div className="muted">CR {v.commercialRegNo} · Tax {v.taxRegNo}</div></td>
+              <td className="small">{v.ownerName}<div className="muted">ID ****{v.ownerNationalIdLast4}</div></td>
+              <td className="num">{egp(v.monthVolume)}{v.monthlyCap != null && <div className="small muted">of {egp(v.monthlyCap)}</div>}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{v.submittedAt ? when(v.submittedAt) : '—'}</td>
+              <td><Pill v={v.status} />{v.reviewNote && <div className="small muted">{v.reviewNote}</div>}</td>
+              <td>{can(me, 'OPERATOR') && v.status === 'SUBMITTED' && <button onClick={() => { setOpen(v); setDecision('APPROVED') }}>Review…</button>}</td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      <Modal open={!!open} title={open ? 'Review ' + (open.merchantName ?? '') : ''} onClose={() => setOpen(null)}>
+        <form onSubmit={decide} className="stack">
+          <p className="small" style={{ margin: 0 }}>{open?.legalName} · commercial register {open?.commercialRegNo} · tax registration {open?.taxRegNo}<br />{open?.address}, {open?.governorate}</p>
+          <div className="seg" role="group" aria-label="Decision">{['APPROVED', 'REJECTED'].map(o => <button type="button" key={o} aria-pressed={decision === o} onClick={() => setDecision(o)}>{o === 'APPROVED' ? 'Approve' : 'Send back'}</button>)}</div>
+          <div><label htmlFor="vn">{decision === 'APPROVED' ? 'What you checked' : 'What the business must fix'}</label>
+            <textarea id="vn" value={note} onChange={e => setNote(e.target.value)} required={decision === 'REJECTED'} maxLength={300} placeholder={decision === 'APPROVED' ? 'e.g. CR extract and tax card match' : 'e.g. The tax number does not match the tax card'} /></div>
+          <div className="row"><button className="primary" disabled={busy}>{decision === 'APPROVED' ? 'Approve' : 'Send back'}</button><button type="button" onClick={() => setOpen(null)}>Cancel</button></div>
+        </form>
       </Modal>
     </>
   )

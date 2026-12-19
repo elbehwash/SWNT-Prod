@@ -28,8 +28,10 @@ class CleanDatabase {
 data class Resp(val status: Int, val body: Map<String, Any?>, val list: List<Map<String, Any?>>?)
 
 /** A fake phone: holds a device key pair and a session, and signs money requests like the apps do. */
-class Device(private val baseUrl: String, private val json: ObjectMapper, val role: String) {
-    val phone = "+2010" + Random.nextInt(10_000_000, 99_999_999)
+class Device(
+    private val baseUrl: String, private val json: ObjectMapper, val role: String,
+    val phone: String = "+2010" + Random.nextInt(10_000_000, 99_999_999),
+) {
     val keys: KeyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
     var token: String? = null
     /** Sent with every request, e.g. X-Staff-Token for a staff member signed in on a shared POS device. */

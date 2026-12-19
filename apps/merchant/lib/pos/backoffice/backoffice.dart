@@ -10,6 +10,7 @@ import 'settings_admin.dart';
 import 'staff_admin.dart';
 import 'stock_admin.dart';
 import 'tables_admin.dart';
+import 'verification_admin.dart';
 
 /// The back office: what the owner or a manager sets up and checks. The same screens run in the merchant app on a
 /// tablet and as the merchant website (Flutter web).
@@ -34,6 +35,7 @@ class _BackOfficeState extends State<BackOffice> {
       (Icons.badge_outlined, tr(context, 'Staff', 'الموظفون'), () => StaffAdmin(pos: widget.pos)),
       (Icons.insights_outlined, tr(context, 'Sales', 'المبيعات'), () => SalesReport(pos: widget.pos)),
       (Icons.link, tr(context, 'Payment links', 'روابط الدفع'), () => LinksAdmin(pos: widget.pos)),
+      if (widget.pos.atLeast('OWNER')) (Icons.verified_user_outlined, tr(context, 'Verification', 'التوثيق'), () => VerificationAdmin(pos: widget.pos)),
       if (widget.pos.atLeast('OWNER')) (Icons.receipt_long_outlined, tr(context, 'E-receipts', 'الإيصال الإلكتروني'), () => EtaAdmin(pos: widget.pos)),
       (Icons.point_of_sale_outlined, tr(context, 'Sessions', 'الورديات'), () => SessionsHistory(pos: widget.pos)),
       (Icons.fact_check_outlined, tr(context, 'Audit log', 'سجل العمليات'), () => AuditLog(pos: widget.pos)),

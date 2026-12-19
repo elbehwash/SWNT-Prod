@@ -45,7 +45,7 @@ main{overflow:auto;padding:22px clamp(16px,3vw,32px) 40px}
 /* pieces */
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:99px;padding:1px 10px;border:1px solid currentColor;white-space:nowrap}
 .pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
-.UP,.SUCCESS,.APPLIED,.OK,.SUBMITTED,.SENT{color:var(--ok)}
+.UP,.SUCCESS,.APPLIED,.OK,.SUBMITTED,.SENT,.APPROVED{color:var(--ok)}
 .DEGRADED,.DECLINED,.PENDING,.WARNING,.READY{color:var(--warn)}
 .DOWN,.UNAVAILABLE,.REJECTED,.CRITICAL,.FAILED{color:var(--bad)}
 .OFF,.NOT_CONFIGURED,.CANCELLED,.EXPIRED,.UNKNOWN{color:var(--muted)}

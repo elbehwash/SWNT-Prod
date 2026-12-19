@@ -69,6 +69,6 @@ class CustomerPaymentController(
         val body = try { json.readValue(raw, PayRequest::class.java) } catch (e: Exception) {
             throw BadRequest("invalid_request", "Malformed payment request")
         }
-        return payments.pay(caller.userId, key, body)
+        return payments.pay(caller.userId, key, body, caller.deviceId)
     }
 }

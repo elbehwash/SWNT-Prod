@@ -69,3 +69,10 @@ export interface Prefund { balance: number | null; required: number; busiestDayD
 
 export const roleRank: Record<Role, number> = { VIEWER: 0, OPERATOR: 1, ADMIN: 2 }
 export const can = (me: Me | null, min: Role) => !!me && roleRank[me.role] >= roleRank[min]
+
+export interface Verification {
+  merchantId: string; merchantName: string | null; status: string; legalName: string | null; commercialRegNo: string | null
+  taxRegNo: string | null; ownerName: string | null; ownerNationalIdLast4: string | null; governorate: string | null
+  address: string | null; submittedAt: string | null; reviewedAt: string | null; reviewNote: string | null
+  monthVolume: number; monthlyCap: number | null
+}

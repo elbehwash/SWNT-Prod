@@ -101,6 +101,9 @@ class PaymentService(
     private val clock: Clock,
     private val intentHooks: List<IntentPaidHook>,
     private val features: FeaturesProperties,
+    private val devices: com.swntq.identity.DeviceService,
+    private val kyc: com.swntq.identity.KycProperties,
+    private val kyb: com.swntq.merchant.MerchantVerificationService,
 ) {
     // ------------------------------------------------------------------ merchant side
 
@@ -172,7 +175,7 @@ class PaymentService(
      * Pays a merchant from the customer's wallet. Safe to retry: the same [idempotencyKey] from the same
      * customer always returns the first result and never charges twice.
      */
-    fun pay(payerId: UUID, idempotencyKey: String, body: PayRequest): PaymentReceipt {
+    fun pay(payerId: UUID, idempotencyKey: String, body: PayRequest, deviceId: UUID? = null): PaymentReceipt {
         if (idempotencyKey.length !in 8..100) throw BadRequest("invalid_idempotency_key", "Idempotency-Key must be 8 to 100 characters")
         val source = body.source ?: if (features.storedValue) PaymentSource.WALLET else PaymentSource.EGYPT_POST_ACCOUNT
         if (source == PaymentSource.WALLET && !features.storedValue) {
@@ -187,7 +190,7 @@ class PaymentService(
 
         val debited = DebitedHolder()
         val (receipt, event) = try {
-            tx.execute { payInTx(payerId, entryKey, req, debited) }!!
+            tx.execute { payInTx(payerId, entryKey, req, debited, deviceId) }!!
         } catch (e: DuplicateKeyException) {
             return existing(entryKey) ?: throw Conflict("payment_in_progress", "This payment is already being processed")
         } catch (e: Exception) {
@@ -206,7 +209,7 @@ class PaymentService(
     private class DebitedHolder { var accountRef: String? = null }
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
-    private fun payInTx(payerId: UUID, entryKey: String, req: PayRequest, debited: DebitedHolder): Pair<PaymentReceipt, PaymentCompleted> {
+    private fun payInTx(payerId: UUID, entryKey: String, req: PayRequest, debited: DebitedHolder, deviceId: UUID?): Pair<PaymentReceipt, PaymentCompleted> {
         val payer = users.find(payerId)!!
         val (merchant, amount, intentId) = when {
             req.intentId != null -> {
@@ -240,6 +243,17 @@ class PaymentService(
         if (spentToday + amount > tier.daily) {
             throw Unprocessable("limit_daily", "Above your daily limit of EGP ${Money.toEgp(tier.daily)}")
         }
+        // A phone signed in recently on an account that already had one: smaller limits for the first hours (SIM swap, stolen code).
+        deviceId?.let { devices.restrictedUntil(payerId, it) }?.let { until ->
+            if (amount > kyc.newDevicePerPayment || spentToday + amount > kyc.newDeviceDaily) {
+                throw Unprocessable(
+                    "new_device_limit",
+                    "This phone was signed in recently, so payments above EGP ${Money.toEgp(kyc.newDevicePerPayment)} " +
+                        "(EGP ${Money.toEgp(kyc.newDeviceDaily)} a day) wait until ${until.atZone(CAIRO).toLocalDateTime().withNano(0).toString().replace('T', ' ')} Cairo time",
+                )
+            }
+        }
+        kyb.checkCap(merchant.id, amount)
 
         val now = clock.instant()
         val businessDate = days.businessDate(now)

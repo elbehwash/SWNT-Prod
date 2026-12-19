@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swntq_core/swntq_core.dart';
 
+import 'devices.dart';
 import 'features.dart';
 import 'scan.dart';
 import 'shops.dart';
@@ -65,6 +66,11 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: Semantics(label: s.t('app.customer'), child: const ExcludeSemantics(child: SwntqLogo(height: 34))),
         actions: [
+          IconButton(
+            tooltip: s.t('devices.title'),
+            icon: const Icon(Icons.devices_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DevicesScreen(api: widget.api))),
+          ),
           IconButton(
             tooltip: s.t('common.signout'),
             icon: const Icon(Icons.logout),

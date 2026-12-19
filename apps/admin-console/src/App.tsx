@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { DEMO, get, post, setToken, whenSignedOut } from './api'
 import Integration from './Integration'
 import Login from './Login'
-import { Approvals, Audit, Home, Staff } from './pages'
+import { Approvals, Audit, Home, Staff, Verifications } from './pages'
 import type { Change, Session, Summary } from './types'
 import { MeContext, ToastHost, useLoad } from './ui'
 
-type View = { page: 'home' | 'approvals' | 'audit' | 'staff' } | { page: 'integration'; key: string }
+type View = { page: 'home' | 'approvals' | 'audit' | 'staff' | 'verifications' } | { page: 'integration'; key: string }
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -60,6 +60,7 @@ function Shell({ session, setSession }: { session: Session; setSession: (s: Sess
           ))}
           <div className="group">Control</div>
           <button aria-current={here({ page: 'approvals' })} onClick={() => nav({ page: 'approvals' })}>Approvals{waiting > 0 && <span className="count">{waiting}</span>}</button>
+          <button aria-current={here({ page: 'verifications' })} onClick={() => nav({ page: 'verifications' })}>Businesses</button>
           <button aria-current={here({ page: 'audit' })} onClick={() => nav({ page: 'audit' })}>Audit log</button>
           <button aria-current={here({ page: 'staff' })} onClick={() => nav({ page: 'staff' })}>Staff</button>
         </nav>
@@ -67,6 +68,7 @@ function Shell({ session, setSession }: { session: Session; setSession: (s: Sess
           {view.page === 'home' && <Home list={list.data} error={list.error} open={k => nav({ page: 'integration', key: k })} pending={waiting} openApprovals={() => nav({ page: 'approvals' })} />}
           {view.page === 'integration' && <Integration key={view.key} k={view.key} onChanged={changed} />}
           {view.page === 'approvals' && <Approvals onChanged={changed} />}
+          {view.page === 'verifications' && <Verifications />}
           {view.page === 'audit' && <Audit />}
           {view.page === 'staff' && <Staff />}
         </main>
